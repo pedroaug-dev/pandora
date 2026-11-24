@@ -1,0 +1,54 @@
+name: CI — Build & Test (Windows)
+
+on:
+  push:
+    branches: [main, develop, "release/1.*", "hotfix/**"]
+  pull_request:
+    branches: [main, develop]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  frontend-check:
+    name: Frontend (TypeScript + Vite Build)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Typecheck & Production Build
+        run: npm run build
+
+  rust-check-and-test:
+    name: Backend (Rust + Tauri Engines)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo artifacts
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+
+      - name: Check Cargo workspace
+        working-directory: src-tauri
+        run: cargo check --all-targets
+
+      - name: Run Rust unit & integration tests
+        working-directory: src-tauri
+        run: cargo test --lib -- --nocapture
