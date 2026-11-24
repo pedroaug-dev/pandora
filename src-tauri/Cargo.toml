@@ -1,0 +1,79 @@
+[package]
+name = "pandora"
+version = "1.0.0"
+description = "Pandora — Sun Fox Portable Universal File, PDF, Compression & Media Workstation for Windows 10 & 11"
+authors = ["Pandora Suite"]
+edition = "2021"
+
+[lib]
+name = "pandora_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[features]
+default = []
+custom-protocol = ["tauri/custom-protocol"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+tauri-plugin-opener = "2"
+
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "process", "fs"] }
+rayon = "1"
+thiserror = "2"
+chrono = { version = "0.4", features = ["serde"] }
+uuid = { version = "1", features = ["v4"] }
+walkdir = "2"
+blake3 = "1"
+regex = "1"
+base64 = "0.22"
+
+# PDF Engine (Pure Rust, Zero External Runtime Dependencies)
+lopdf = "0.34"
+flate2 = "1"
+
+# Image Engine (Ultra-Clean Compression & Universal Conversion)
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "bmp", "tiff", "gif", "ico", "tga", "qoi"] }
+oxipng = { version = "9", default-features = false, features = ["parallel", "zopfli"] }
+ico = "0.3"
+
+# Archive Engine (ZIP + AES-256, 7z LZMA2, TAR.GZ, Semantic Compression)
+zip = { version = "2", default-features = false, features = ["deflate", "aes-crypto", "time"] }
+sevenz-rust = "0.6"
+tar = "0.4"
+
+# Data, Office & Utilities Engine
+csv = "1"
+calamine = "0.38"
+rust_xlsxwriter = "0.80"
+serde_yaml = "0.9"
+encoding_rs = "0.8"
+qrcode = "0.14"
+
+# Deep Windows 10 & 11 Integration
+sysinfo = "0.33"
+
+[target.'cfg(windows)'.dependencies]
+winreg = "0.55"
+windows-sys = { version = "0.59", features = ["Win32_Storage_FileSystem", "Win32_Foundation"] }
+
+[profile.release]
+opt-level = 2
+lto = false
+codegen-units = 16
+incremental = true
+panic = "abort"
+strip = true
+
+[profile.portable]
+inherits = "release"
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+incremental = false
+strip = true
