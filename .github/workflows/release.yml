@@ -1,0 +1,56 @@
+name: Release — Portable Windows Build
+
+on:
+  push:
+    tags:
+      - "v1.*.*"
+      - "v[2-9].*.*"
+
+permissions:
+  contents: write
+
+jobs:
+  build-portable-windows:
+    name: Build Pandora Portable (Windows x64)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout tag
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Setup Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo artifacts
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Build Portable USB Package (LTO)
+        shell: pwsh
+        run: .\scripts\build-portable-usb.ps1
+
+      - name: Package Portable Archive & SHA-256 Checksum
+        shell: pwsh
+        run: |
+          $tag = "${{ github.ref_name }}"
+          $zipName = "Pandora-$tag-windows-x64-portable.zip"
+          Compress-Archive -Path "dist-portable\Pandora\*" -DestinationPath $zipName -Force
+          $hash = (Get-FileHash $zipName -Algorithm SHA256).Hash
+          "$hash  $zipName" | Out-File -FilePath "$zipName.sha256" -Encoding ascii
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            Pandora-*-windows-x64-portable.zip
+            Pandora-*-windows-x64-portable.zip.sha256
