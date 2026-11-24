@@ -1,0 +1,53 @@
+# Dependencies & Frontend Build
+node_modules/
+dist/
+dist-portable/
+release-portable/
+.vite/
+*.tsbuildinfo
+
+# Rust / Tauri Build Artifacts
+src-tauri/target/
+target/
+**/*.rs.bk
+*.pdb
+*.msi
+*.nsis
+*.exe
+
+# Logs & Diagnostics
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+*.log
+
+# Local Environment, Secrets & Certificates
+.env
+.env.*
+!.env.example
+*.pfx
+*.p12
+*.pem
+*.key
+*.crt
+*.cer
+
+# Runtime Portable Data & Temp
+data/
+temp/
+tmp/
+
+# IDE & OS Artifacts
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+.idea/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+.DS_Store
+Thumbs.db
+desktop.ini
