@@ -167,6 +167,7 @@ export const VisualSplitPdfWorkspace: React.FC<VisualSplitPdfWorkspaceProps> = (
   const [splitVersion, setSplitVersion] = useState(0);
   const [editingPartIdx, setEditingPartIdx] = useState<number | null>(null);
   const [renameDraft, setRenameDraft] = useState("");
+  const [downloadedPath, setDownloadedPath] = useState<string | null>(null);
 
   const activeFile = files[0] ?? null;
 
@@ -178,6 +179,7 @@ export const VisualSplitPdfWorkspace: React.FC<VisualSplitPdfWorkspaceProps> = (
       setShowEditInAfter(false);
       setEditingPartIdx(null);
       setRenameDraft("");
+      setDownloadedPath(null);
       return;
     }
     setStage("before");
@@ -185,6 +187,7 @@ export const VisualSplitPdfWorkspace: React.FC<VisualSplitPdfWorkspaceProps> = (
     setParts([]);
     setEditingPartIdx(null);
     setRenameDraft("");
+    setDownloadedPath(null);
     setError(null);
     api
       .pdfInspect(activeFile.path)
@@ -251,6 +254,7 @@ export const VisualSplitPdfWorkspace: React.FC<VisualSplitPdfWorkspaceProps> = (
       setSelectedPartIdx(0);
       setEditingPartIdx(null);
       setRenameDraft("");
+      setDownloadedPath(null);
       setSplitVersion((v) => v + 1);
       setStage("after");
       setShowEditInAfter(false);
@@ -309,6 +313,7 @@ export const VisualSplitPdfWorkspace: React.FC<VisualSplitPdfWorkspaceProps> = (
       });
       if (!dest) return;
       await api.copyFileTo(part.path, dest);
+      setDownloadedPath(dest);
       pushToast({
         kind: "success",
         title: "Parte salva com sucesso",
@@ -333,6 +338,7 @@ export const VisualSplitPdfWorkspace: React.FC<VisualSplitPdfWorkspaceProps> = (
       for (const p of parts) {
         await api.copyFileTo(p.path, `${targetDir}\\${p.name}`);
       }
+      setDownloadedPath(targetDir);
       pushToast({
         kind: "success",
         title: `${parts.length} parte(s) baixada(s)`,
@@ -555,10 +561,10 @@ export const VisualSplitPdfWorkspace: React.FC<VisualSplitPdfWorkspaceProps> = (
                   <Download className="w-3.5 h-3.5 text-[var(--accent-icon)]" />
                   Baixar todas
                 </button>
-                {activePart && (
+                {downloadedPath && (
                   <button
                     type="button"
-                    onClick={() => api.revealInExplorer(activePart.path)}
+                    onClick={() => api.revealInExplorer(downloadedPath)}
                     title="Abrir pasta no Windows Explorer"
                     className="btn-secondary p-1.5 rounded-xl cursor-pointer"
                   >

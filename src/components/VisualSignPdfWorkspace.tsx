@@ -7,7 +7,6 @@ import {
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
-  Download,
   Eraser,
   Eye,
   EyeOff,
@@ -35,7 +34,6 @@ import {
   api,
   extractErrorMessage,
   pickFiles,
-  pickSaveFile,
 } from "@/services/tauriApi";
 import { useToasts } from "@/context/ToastContext";
 import { DropZoneCard } from "@/components/DropZoneCard";
@@ -697,22 +695,11 @@ export const VisualSignPdfWorkspace: React.FC<VisualSignPdfWorkspaceProps> = ({
     setPageInput(String(clamped));
   };
 
-  const handleSignAndSave = async (choosePath: boolean) => {
+  const handleSignAndSave = async () => {
     if (!activeFile) return;
     if (placements.length === 0 && !certInfo) {
       setError("Demarque ao menos uma área de assinatura no PDF ou valide um certificado digital.");
       return;
-    }
-
-    let customOut: string | null = null;
-    if (choosePath) {
-      const stem = activeFile.name.replace(/\.pdf$/i, "");
-      customOut = await pickSaveFile({
-        title: "Salvar PDF assinado como",
-        defaultPath: `${stem}_assinado.pdf`,
-        filters: [{ name: "PDF", extensions: ["pdf"] }],
-      });
-      if (!customOut) return;
     }
 
     setBusy(true);
@@ -751,7 +738,7 @@ export const VisualSignPdfWorkspace: React.FC<VisualSignPdfWorkspaceProps> = ({
         certThumbprint: isMachineCert ? certInfo?.thumbprint ?? null : null,
         reason: certInfo ? certReason : null,
         location: certInfo ? certLocation : null,
-        outputPath: customOut,
+        outputPath: null,
       });
       setJob(res);
       pushJobToast(res);
@@ -1439,12 +1426,12 @@ export const VisualSignPdfWorkspace: React.FC<VisualSignPdfWorkspaceProps> = ({
                 </div>
               )}
 
-              {/* Final Save Buttons */}
+              {/* Final Action Button */}
               <div className="pt-2 border-t border-subtle flex flex-col gap-2">
                 <button
                   type="button"
                   disabled={busy || (placements.length === 0 && !certInfo)}
-                  onClick={() => handleSignAndSave(false)}
+                  onClick={handleSignAndSave}
                   className="btn-primary w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl text-xs cursor-pointer"
                 >
                   {busy ? (
@@ -1454,16 +1441,7 @@ export const VisualSignPdfWorkspace: React.FC<VisualSignPdfWorkspaceProps> = ({
                   ) : (
                     <PenTool className="w-4 h-4" />
                   )}
-                  {certInfo ? "Assinar com certificado e salvar" : "Assinar e salvar PDF"}
-                </button>
-                <button
-                  type="button"
-                  disabled={busy || (placements.length === 0 && !certInfo)}
-                  onClick={() => handleSignAndSave(true)}
-                  className="btn-secondary w-full inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-xs cursor-pointer"
-                >
-                  <Download className="w-3.5 h-3.5 text-[var(--accent-icon)]" />
-                  Salvar como...
+                  {certInfo ? "Assinar com certificado" : "Assinar PDF"}
                 </button>
               </div>
             </div>

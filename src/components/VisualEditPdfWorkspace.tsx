@@ -8,7 +8,6 @@ import {
   BringToFront,
   ChevronLeft,
   ChevronRight,
-  Download,
   Eraser,
   Highlighter,
   ImagePlus,
@@ -31,7 +30,6 @@ import {
   api,
   extractErrorMessage,
   pickFiles,
-  pickSaveFile,
 } from "@/services/tauriApi";
 import { useToasts } from "@/context/ToastContext";
 import { DropZoneCard } from "@/components/DropZoneCard";
@@ -513,18 +511,8 @@ export const VisualEditPdfWorkspace: React.FC<VisualEditPdfWorkspaceProps> = ({
     );
   };
 
-  const handleSave = async (choosePath: boolean) => {
+  const handleSave = async () => {
     if (!activeFile || items.length === 0) return;
-    let customOut: string | null = null;
-    if (choosePath) {
-      const stem = activeFile.name.replace(/\.pdf$/i, "");
-      customOut = await pickSaveFile({
-        title: "Salvar PDF editado como",
-        defaultPath: `${stem}_editado.pdf`,
-        filters: [{ name: "PDF", extensions: ["pdf"] }],
-      });
-      if (!customOut) return;
-    }
 
     setBusy(true);
     setError(null);
@@ -556,7 +544,7 @@ export const VisualEditPdfWorkspace: React.FC<VisualEditPdfWorkspaceProps> = ({
           });
         }
       }
-      const res = await api.pdfAnnotate(activeFile.path, overlays, customOut);
+      const res = await api.pdfAnnotate(activeFile.path, overlays, null);
       setJob(res);
       pushJobToast(res);
       onJobDone();
@@ -1271,20 +1259,11 @@ export const VisualEditPdfWorkspace: React.FC<VisualEditPdfWorkspaceProps> = ({
                 <button
                   type="button"
                   disabled={busy || items.length === 0}
-                  onClick={() => handleSave(false)}
+                  onClick={handleSave}
                   className="btn-primary w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl text-xs cursor-pointer"
                 >
                   {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-                  Salvar PDF editado
-                </button>
-                <button
-                  type="button"
-                  disabled={busy || items.length === 0}
-                  onClick={() => handleSave(true)}
-                  className="btn-secondary w-full inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-xs cursor-pointer"
-                >
-                  <Download className="w-3.5 h-3.5 text-[var(--accent-icon)]" />
-                  Salvar como...
+                  Aplicar edição
                 </button>
               </div>
             </div>

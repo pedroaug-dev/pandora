@@ -1,7 +1,7 @@
 {
   "name": "pandora",
   "private": true,
-  "version": "1.5.0",
+  "version": "1.6.0",
   "description": "Pandora — Suíte Portátil Tudo-em-Um de PDF, Compressão, Mídia, Arquivos e Dados para Windows 10 & 11",
   "type": "module",
   "scripts": {

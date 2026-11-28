@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { ArrowRight, Loader2, Play, Wand2 } from "lucide-react";
 import type { FileEntryInfo, JobTelemetry, Recipe } from "@/types/pandora";
-import { api, extractErrorMessage, pickFiles } from "@/services/tauriApi";
+import { api, extractErrorMessage } from "@/services/tauriApi";
 import { useToasts } from "@/context/ToastContext";
 import { DropZoneCard } from "@/components/DropZoneCard";
 import { JobResultBanner } from "@/components/JobResultBanner";
@@ -31,12 +31,6 @@ export const RecipesView: React.FC<RecipesViewProps> = ({ onJobDone }) => {
 
   const handleRunRecipe = async () => {
     if (!activeRecipe || files.length === 0) return;
-    const dirs = await pickFiles({
-      directory: true,
-      multiple: false,
-      title: "Pasta de saída",
-    });
-    if (!dirs[0]) return;
 
     setBusy(true);
     setError(null);
@@ -45,7 +39,7 @@ export const RecipesView: React.FC<RecipesViewProps> = ({ onJobDone }) => {
       const res = await api.runRecipe(
         activeRecipe,
         files.map((f) => f.path),
-        dirs[0]
+        null
       );
       setJob(res);
       pushJobToast(res);
