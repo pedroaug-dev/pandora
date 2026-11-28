@@ -2,6 +2,19 @@
 
 Todas as mudanças relevantes do **Pandora** são documentadas neste arquivo seguindo o formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
+## [1.7.0] - 2026-11-28
+
+### Added
+- **Assinatura Digital PAdES-B-B / ICP-Brasil corporativa compatível com Soluti, SERPRO e todas as ACs (`pdf_engine.rs`):**
+  - **Motor nativo Win32 (`crypt32.dll::CryptSignMessage`) com suporte universal CNG/KSP + CSP:** funciona nativamente com tokens A3 modernos e antigos, cartões inteligentes e certificados em nuvem (**Soluti / Bird ID / SafeNet / Watchdata / G&D**, **SERPRO / SERPROID**, **Certisign**, **Valid**, **Serasa**, **Safeweb**, **Vidaas**, **NeoID** e PKIs corporativas de Prefeitura/Active Directory), exibindo normalmente a janela de PIN do fabricante (`dwFlags = 0`) e mantendo fallback automático via `.NET SignedCms` para ambientes com GPO/AppLocker restrito.
+  - **Atributos obrigatórios ICP-Brasil / PAdES-B-B:** embute `SHA-256` (`2.16.840.1.101.3.4.2.1`), `signingTime` (`1.2.840.113549.1.9.5`), `id-aa-signingCertificateV2` (RFC 5035, `1.2.840.113549.1.9.16.2.47`) e **cadeia completa de certificados** (`X509Chain` offline + `X509Certificate2Collection` para `.pfx`), com buffer ampliado para **16 KB DER (32.768 hex)** suportando cadeias RSA-4096 completas.
+  - **Co-assinatura / Múltiplas assinaturas via Incremental Update (ISO 32000-1):** ao assinar um PDF que já possui assinatura digital anterior (de outro servidor, secretário, procurador ou prefeito), o Pandora preserva bit-a-bit os bytes originais e anexa apenas o bloco incremental (compatível tanto com `xref` clássico quanto com `/Type /XRef` stream PDF 1.5+).
+  - **Selo visual clicável no Adobe Acrobat (`/AP /N`):** a assinatura visual principal é embutida como Appearance Stream no próprio Widget `/FT /Sig` (clicável no Adobe para abrir as propriedades do certificado) e carimbos extras em co-assinaturas usam anotações `/Stamp` sem alterar `/Contents` da página.
+  - **Descoberta ampliada no Windows & mensagens amigáveis de PIN:** lista certificados pessoais de `CurrentUser\My` e `LocalMachine\My` (filtrando CAs puras), carrega `.pfx` sem exigir chave `Exportable` e traduz códigos Win32 de cancelamento/PIN incorreto/token desconectado.
+  - Adicionado teste de integração criptográfico (`test_pades_multisign_incremental_update`) validando 2 assinaturas sequenciais no mesmo PDF com `SignedCms.CheckSignature`.
+
+---
+
 ## [1.6.0] - 2026-11-28
 
 ### Changed
