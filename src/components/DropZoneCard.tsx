@@ -29,6 +29,10 @@ interface DropZoneCardProps {
   showPreview?: boolean;
   /** Optional primary action(s) rendered right beside "Adicionar mais" in the header so users never have to scroll past previews. */
   headerActions?: React.ReactNode;
+  /** Optional controlled active file index (allows clicking rows inside the list to switch active file even when showPreview=false). */
+  activeIndex?: number;
+  /** Optional callback invoked when the user clicks a file row in the list. */
+  onSelectFile?: (index: number) => void;
   /** Optional module controls/options rendered above the file preview so the preview always stays last. */
   children?: React.ReactNode;
 }
@@ -44,6 +48,8 @@ export const DropZoneCard: React.FC<DropZoneCardProps> = ({
   reorderable = false,
   showPreview = true,
   headerActions,
+  activeIndex,
+  onSelectFile,
   children,
 }) => {
   const [dialogError, setDialogError] = useState<string | null>(null);
@@ -278,12 +284,19 @@ export const DropZoneCard: React.FC<DropZoneCardProps> = ({
 
       <div className="space-y-1.5 max-h-56 overflow-y-auto pr-1">
         {files.map((f, idx) => {
-          const isPreviewing = showPreview && !f.is_dir && idx === previewIdx;
+          const selectable = !f.is_dir && (Boolean(onSelectFile) || showPreview);
+          const isPreviewing = onSelectFile
+            ? !f.is_dir && idx === (activeIndex ?? 0)
+            : showPreview && !f.is_dir && idx === previewIdx;
           return (
             <div
               key={f.path}
               onClick={() => {
-                if (showPreview && !f.is_dir) {
+                if (f.is_dir) return;
+                if (onSelectFile) {
+                  onSelectFile(idx);
+                }
+                if (showPreview) {
                   setPreviewIdx(idx);
                   setPreviewOpen(true);
                 }
@@ -292,7 +305,7 @@ export const DropZoneCard: React.FC<DropZoneCardProps> = ({
                 isPreviewing
                   ? "option-card-active"
                   : "surface-subtle"
-              } ${showPreview && !f.is_dir ? "cursor-pointer" : ""}`}
+              } ${selectable ? "cursor-pointer" : ""}`}
             >
               <div className="flex items-center gap-2.5 min-w-0">
                 <div className="w-8 h-8 rounded-lg pill-accent flex items-center justify-center shrink-0">
