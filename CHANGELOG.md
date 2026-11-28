@@ -2,6 +2,14 @@
 
 Todas as mudanças relevantes do **Pandora** são documentadas neste arquivo seguindo o formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
+## [1.2.1] - 2026-11-28
+
+### Changed
+- **Checkboxes personalizados em degradê Sun Fox (`src/index.css`):**
+  - Substituído o checkbox nativo do navegador (com o "V" padrão) por um controle switch/pill personalizado em toda a aplicação, usando o mesmo degradê **Sun Fox** (`#ffb830 → #ff7a18 → #e6481e`) dos botões principais, animação suave de transição, suporte a Light/Dark Mode, anel de foco acessível e variante carmesim para ações destrutivas (exclusão de duplicados).
+
+---
+
 ## [1.2.0] - 2026-11-28
 
 ### Changed
