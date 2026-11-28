@@ -1128,19 +1128,18 @@ export const PdfStudioView: React.FC<PdfStudioViewProps> = ({
           onChange={setRepairFile}
           multiple={false}
           filters={[{ name: "PDF", extensions: ["pdf"] }]}
-        >
-          <div className="flex justify-end">
+          headerActions={
             <button
               type="button"
               disabled={busy || repairFile.length === 0}
               onClick={() => runAction(() => api.pdfRepair(repairFile[0].path))}
-              className="btn-primary inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs cursor-pointer"
+              className="btn-primary inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs cursor-pointer"
             >
-              {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Wrench className="w-4 h-4" />}
+              {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Wrench className="w-3.5 h-3.5" />}
               Reparar PDF
             </button>
-          </div>
-        </DropZoneCard>
+          }
+        />
       )}
 
       {/* ==================== 7. OCR PDF (PESQUISÁVEL OFFLINE) ==================== */}
@@ -1360,19 +1359,18 @@ export const PdfStudioView: React.FC<PdfStudioViewProps> = ({
               ? { name: "PowerPoint", extensions: ["ppt", "pptx"] }
               : { name: "Excel", extensions: ["xls", "xlsx", "xlsm"] },
           ]}
-        >
-          <div className="flex justify-end">
+          headerActions={
             <button
               type="button"
               disabled={busy || officeFiles.length === 0}
               onClick={() => runAction(() => api.officeToPdf(officeFiles[0].path))}
-              className="btn-primary inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs cursor-pointer"
+              className="btn-primary inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs cursor-pointer"
             >
-              {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <FileText className="w-4 h-4" />}
+              {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <FileText className="w-3.5 h-3.5" />}
               Converter para PDF
             </button>
-          </div>
-        </DropZoneCard>
+          }
+        />
       )}
 
       {/* ==================== 10. HTML PARA PDF ==================== */}
@@ -1583,90 +1581,91 @@ export const PdfStudioView: React.FC<PdfStudioViewProps> = ({
           }}
           multiple={false}
           filters={[{ name: "PDF", extensions: ["pdf"] }]}
-        >
-          <div className="flex flex-wrap items-center justify-end gap-2">
-            {tool === "pdf_to_markdown" && (
+          headerActions={
+            <>
+              {tool === "pdf_to_markdown" && (
+                <button
+                  type="button"
+                  disabled={busy || convertPdfFile.length === 0}
+                  onClick={async () => {
+                    setBusy(true);
+                    setError(null);
+                    try {
+                      const pages = await api.pdfExtractText(convertPdfFile[0].path);
+                      setMarkdownPreview(
+                        pages.map((p, i) => `## Página ${i + 1}\n\n${p.trim()}`).join("\n\n")
+                      );
+                    } catch (e) {
+                      setError(extractErrorMessage(e));
+                    } finally {
+                      setBusy(false);
+                    }
+                  }}
+                  className="btn-secondary inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs cursor-pointer"
+                >
+                  Visualizar texto
+                </button>
+              )}
+
               <button
                 type="button"
                 disabled={busy || convertPdfFile.length === 0}
                 onClick={async () => {
-                  setBusy(true);
-                  setError(null);
-                  try {
-                    const pages = await api.pdfExtractText(convertPdfFile[0].path);
-                    setMarkdownPreview(
-                      pages.map((p, i) => `## Página ${i + 1}\n\n${p.trim()}`).join("\n\n")
-                    );
-                  } catch (e) {
-                    setError(extractErrorMessage(e));
-                  } finally {
-                    setBusy(false);
+                  if (tool === "pdf_to_word") {
+                    await runAction(() => api.pdfToWord(convertPdfFile[0].path));
+                  } else if (tool === "pdf_to_excel") {
+                    await runAction(() => api.pdfToExcel(convertPdfFile[0].path));
+                  } else if (tool === "pdf_to_markdown") {
+                    await runAction(() => api.pdfToMarkdown(convertPdfFile[0].path));
+                  } else {
+                    setBusy(true);
+                    setError(null);
+                    setJob(null);
+                    try {
+                      const pages = await renderPdfPagesOffline(convertPdfFile[0].path, {
+                        scale: 2.0,
+                        mime: "image/jpeg",
+                        quality: 0.9,
+                        onProgress: (cur, tot) =>
+                          setProgress({
+                            label: `Gerando slide ${cur} de ${tot}...`,
+                            current: cur,
+                            total: tot,
+                          }),
+                      });
+                      setProgress({
+                        label: "Montando apresentação .pptx...",
+                        current: pages.length,
+                        total: pages.length,
+                      });
+                      const res = await api.pdfToPptx(convertPdfFile[0].path, pages);
+                      setJob(res);
+                      pushJobToast(res);
+                      onJobDone();
+                    } catch (e) {
+                      const msg = extractErrorMessage(e);
+                      setError(msg);
+                      pushToast({ kind: "error", title: "Falha ao gerar PowerPoint", subtitle: msg });
+                    } finally {
+                      setBusy(false);
+                      setProgress(null);
+                    }
                   }
                 }}
-                className="btn-secondary inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs cursor-pointer"
+                className="btn-primary inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs cursor-pointer"
               >
-                Visualizar texto
+                {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <FileText className="w-3.5 h-3.5" />}
+                {tool === "pdf_to_word"
+                  ? "Converter para Word (.docx)"
+                  : tool === "pdf_to_pptx"
+                  ? "Converter para PowerPoint (.pptx)"
+                  : tool === "pdf_to_excel"
+                  ? "Converter para Excel (.xlsx)"
+                  : "Salvar como Markdown (.md)"}
               </button>
-            )}
-
-            <button
-              type="button"
-              disabled={busy || convertPdfFile.length === 0}
-              onClick={async () => {
-                if (tool === "pdf_to_word") {
-                  await runAction(() => api.pdfToWord(convertPdfFile[0].path));
-                } else if (tool === "pdf_to_excel") {
-                  await runAction(() => api.pdfToExcel(convertPdfFile[0].path));
-                } else if (tool === "pdf_to_markdown") {
-                  await runAction(() => api.pdfToMarkdown(convertPdfFile[0].path));
-                } else {
-                  setBusy(true);
-                  setError(null);
-                  setJob(null);
-                  try {
-                    const pages = await renderPdfPagesOffline(convertPdfFile[0].path, {
-                      scale: 2.0,
-                      mime: "image/jpeg",
-                      quality: 0.9,
-                      onProgress: (cur, tot) =>
-                        setProgress({
-                          label: `Gerando slide ${cur} de ${tot}...`,
-                          current: cur,
-                          total: tot,
-                        }),
-                    });
-                    setProgress({
-                      label: "Montando apresentação .pptx...",
-                      current: pages.length,
-                      total: pages.length,
-                    });
-                    const res = await api.pdfToPptx(convertPdfFile[0].path, pages);
-                    setJob(res);
-                    pushJobToast(res);
-                    onJobDone();
-                  } catch (e) {
-                    const msg = extractErrorMessage(e);
-                    setError(msg);
-                    pushToast({ kind: "error", title: "Falha ao gerar PowerPoint", subtitle: msg });
-                  } finally {
-                    setBusy(false);
-                    setProgress(null);
-                  }
-                }
-              }}
-              className="btn-primary inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs cursor-pointer"
-            >
-              {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <FileText className="w-4 h-4" />}
-              {tool === "pdf_to_word"
-                ? "Converter para Word (.docx)"
-                : tool === "pdf_to_pptx"
-                ? "Converter para PowerPoint (.pptx)"
-                : tool === "pdf_to_excel"
-                ? "Converter para Excel (.xlsx)"
-                : "Salvar como Markdown (.md)"}
-            </button>
-          </div>
-
+            </>
+          }
+        >
           {markdownPreview && (
             <div className="surface-card rounded-xl p-4">
               <textarea

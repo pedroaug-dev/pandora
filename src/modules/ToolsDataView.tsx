@@ -283,8 +283,7 @@ export const ToolsDataView: React.FC<ToolsDataViewProps> = ({
             onChange={setOcrFiles}
             multiple={false}
             filters={[{ name: "Imagens", extensions: ["png", "jpg", "jpeg", "bmp", "tiff"] }]}
-          >
-            <div className="flex justify-end">
+            headerActions={
               <button
                 type="button"
                 disabled={busy || !ocrFiles[0]}
@@ -299,13 +298,13 @@ export const ToolsDataView: React.FC<ToolsDataViewProps> = ({
                     setBusy(false);
                   }
                 }}
-                className="btn-primary inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs cursor-pointer"
+                className="btn-primary inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs cursor-pointer"
               >
-                <ScanText className="w-4 h-4" />
+                <ScanText className="w-3.5 h-3.5" />
                 Extrair texto
               </button>
-            </div>
-
+            }
+          >
             {ocrResult && (
               <div className="surface-card rounded-xl p-4 space-y-2.5">
                 <div className="flex items-center justify-between text-xs">
@@ -349,8 +348,7 @@ export const ToolsDataView: React.FC<ToolsDataViewProps> = ({
               extensions: ["pdf", "jpg", "jpeg", "png", "webp", "bmp", "tiff", "docx", "xlsx", "pptx"],
             },
           ]}
-        >
-          <div className="flex justify-end">
+          headerActions={
             <button
               type="button"
               disabled={busy || privFiles.length === 0}
@@ -372,13 +370,13 @@ export const ToolsDataView: React.FC<ToolsDataViewProps> = ({
                   setBusy(false);
                 }
               }}
-              className="btn-primary inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs cursor-pointer"
+              className="btn-primary inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs cursor-pointer"
             >
-              {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Shield className="w-4 h-4" />}
+              {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Shield className="w-3.5 h-3.5" />}
               Limpar {privFiles.length} arquivo(s)
             </button>
-          </div>
-        </DropZoneCard>
+          }
+        />
       )}
 
       {tab === "duplicates" && (
