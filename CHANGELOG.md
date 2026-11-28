@@ -2,6 +2,20 @@
 
 Todas as mudanças relevantes do **Pandora** são documentadas neste arquivo seguindo o formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
+## [1.12.0] - 2026-11-28
+
+### Added
+- **Co-assinatura contínua no mesmo PDF (`VisualSignPdfWorkspace` & `JobResultBanner`):**
+  - Novo botão **`+ Adicionar outra assinatura neste PDF`** exibido após concluir uma assinatura (quando o documento não foi bloqueado com `DocMDP`), recarregando automaticamente o PDF já assinado no estúdio visual — com as assinaturas anteriores visíveis na folha — para aplicar novas assinaturas em sequência via **Incremental Update** sem precisar salvar no disco e reabrir o arquivo.
+  - Deslocamento automático inteligente da posição padrão (`Automática`) a cada nova co-assinatura para evitar sobreposição entre signatários, além de barra de status da sessão com lista de signatários já aplicados e botões **`Baixar PDF atual`** e **`Recomeçar do original`**.
+- **Perfis salvos por certificado na máquina local (`localStorage` por impressão digital SHA-256):**
+  - Nova opção explícita **`Salvar estas configurações para uso posterior`** (no painel de assinatura e no modal de aparência): guarda aparência, assinatura desenhada/imagem, motivo, localização e posicionamento vinculados ao certificado selecionado, restaurando tudo automaticamente nas próximas vezes que o mesmo certificado for escolhido (com selo **`Salvo`** na lista de certificados e botão **`Restaurar padrão`**).
+
+### Changed
+- **Novo padrão corporativo inicial para assinaturas novas:** ao iniciar o aplicativo ou escolher um certificado sem perfil salvo, todas as opções de texto da assinatura vêm marcadas (**Nome**, **Data**, **Localização**, **Motivo**, **Nome distinto** e **Etiquetas**) com modo gráfico padrão em **Texto**, deixando apenas a marca d'água/logotipo de fundo (**Logotipo**) desativada por padrão.
+
+---
+
 ## [1.11.5] - 2026-11-28
 
 ### Improved
