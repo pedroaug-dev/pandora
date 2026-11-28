@@ -27,6 +27,8 @@ interface DropZoneCardProps {
   reorderable?: boolean;
   /** Automatically renders a live preview right after upload (enabled by default for all tools). */
   showPreview?: boolean;
+  /** Optional primary action(s) rendered right beside "Adicionar mais" in the header so users never have to scroll past previews. */
+  headerActions?: React.ReactNode;
 }
 
 export const DropZoneCard: React.FC<DropZoneCardProps> = ({
@@ -39,6 +41,7 @@ export const DropZoneCard: React.FC<DropZoneCardProps> = ({
   filters,
   reorderable = false,
   showPreview = true,
+  headerActions,
 }) => {
   const [dialogError, setDialogError] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
@@ -222,15 +225,18 @@ export const DropZoneCard: React.FC<DropZoneCardProps> = ({
           <h3 className="text-[13px] font-semibold text-main">{title}</h3>
           {subtitle && <p className="text-xs text-muted mt-0.5">{subtitle}</p>}
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={handleAddFiles}
-            className="btn-primary inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs cursor-pointer"
+            className={`${
+              headerActions ? "btn-secondary" : "btn-primary"
+            } inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs cursor-pointer`}
           >
-            <Plus className="w-3.5 h-3.5" />
+            <Plus className={`w-3.5 h-3.5 ${headerActions ? "text-[var(--accent-icon)]" : ""}`} />
             {multiple ? "Adicionar mais" : "Trocar arquivo"}
           </button>
+          {headerActions}
           {allowFolders && (
             <button
               type="button"
