@@ -2,6 +2,13 @@
 
 Todas as mudanças relevantes do **Pandora** são documentadas neste arquivo seguindo o formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
+## [1.12.1] - 2026-11-28
+
+### Added
+- **Logotipo personalizado e opacidade na assinatura digital (`VisualSignPdfWorkspace`):** ao ativar a opção **`Logotipo`** no modal **Personalizar a aparência da assinatura**, o usuário agora pode importar qualquer imagem (**PNG / JPG / WebP**) para usar como logotipo de fundo (preservando a proporção) e ajustar a **Opacidade do logotipo** (`5%`–`100%`) em tempo real — tudo salvo automaticamente junto ao perfil local do certificado quando o usuário optar por salvar suas configurações.
+
+---
+
 ## [1.12.0] - 2026-11-28
 
 ### Added
