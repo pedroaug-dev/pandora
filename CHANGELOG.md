@@ -2,6 +2,13 @@
 
 Todas as mudanças relevantes do **Pandora** são documentadas neste arquivo seguindo o formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
+## [1.11.5] - 2026-11-28
+
+### Improved
+- **Filtro inteligente de certificados do Windows (`pdf_engine::list_windows_personal_certificates`):** oculta automaticamente certificados internos do sistema e desenvolvimento (`Microsoft Your Phone`, `CrossDevice`, `Windows Hello`, `IIS Express` / `ASP.NET Core`, `localhost`, autoassinados de GUID de dispositivo e certificados restritos a servidor TLS/EFS), exibindo apenas certificados reais de assinatura digital (A1, A3, ICP-Brasil e PKIs corporativas) no padrão do Adobe Acrobat.
+
+---
+
 ## [1.11.4] - 2026-11-28
 
 ### Fixed
