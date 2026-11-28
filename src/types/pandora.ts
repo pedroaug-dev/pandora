@@ -167,6 +167,18 @@ export interface ImagesToPdfOptions {
   output_path: string;
 }
 
+export interface PdfWatermarkItem {
+  image_base64: string;
+  x_norm: number;
+  y_norm: number;
+  w_norm: number;
+  h_norm: number;
+  angle_deg: number;
+  opacity: number;
+  layer?: "behind" | "front" | null;
+  pages?: string | null;
+}
+
 export interface PdfStampOptions {
   watermark_text: string | null;
   watermark_opacity: number;
@@ -180,6 +192,7 @@ export interface PdfStampOptions {
   watermark_italic?: boolean | null;
   watermark_layer?: "behind" | "front" | null;
   watermark_pages?: string | null;
+  watermark_items?: PdfWatermarkItem[] | null;
   add_page_numbers: boolean;
   page_number_format: string | null;
   page_number_position?: "bottom_center" | "bottom_right" | "bottom_left" | "top_right" | null;
