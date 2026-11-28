@@ -2,16 +2,22 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import * as pdfjsLib from "pdfjs-dist";
 import pdfjsWorker from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import {
+  ArrowDown,
+  ArrowUp,
   Bold,
+  BringToFront,
   ChevronLeft,
   ChevronRight,
   Download,
   Eraser,
   Highlighter,
   ImagePlus,
+  Layers,
   Loader2,
+  Move,
   Pencil,
   Save,
+  SendToBack,
   Square,
   Trash2,
   Type,
@@ -132,6 +138,16 @@ export const VisualEditPdfWorkspace: React.FC<VisualEditPdfWorkspaceProps> = ({
     startY: number;
     curX: number;
     curY: number;
+  } | null>(null);
+  const [activeTransform, setActiveTransform] = useState<{
+    mode: "move" | "resize";
+    itemId: string;
+    startX: number;
+    startY: number;
+    origX: number;
+    origY: number;
+    origW: number;
+    origH: number;
   } | null>(null);
   const [freehandPts, setFreehandPts] = useState<Array<{ x: number; y: number }>>([]);
 
@@ -267,8 +283,56 @@ export const VisualEditPdfWorkspace: React.FC<VisualEditPdfWorkspaceProps> = ({
     }
   };
 
+  const startItemTransform = (
+    ev: React.PointerEvent,
+    item: EditItem,
+    mode: "move" | "resize"
+  ) => {
+    if (ev.button !== 0) return;
+    ev.stopPropagation();
+    setSelectedId(item.id);
+    const pt = getStageNorm(ev.clientX, ev.clientY);
+    try {
+      stageRef.current?.setPointerCapture(ev.pointerId);
+    } catch {
+      // Ignore if pointer capture is unavailable
+    }
+    setActiveTransform({
+      mode,
+      itemId: item.id,
+      startX: pt.x,
+      startY: pt.y,
+      origX: item.xNorm,
+      origY: item.yNorm,
+      origW: item.wNorm,
+      origH: item.hNorm,
+    });
+  };
+
   const handleStagePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     const pt = getStageNorm(e.clientX, e.clientY);
+    if (activeTransform) {
+      const dx = pt.x - activeTransform.startX;
+      const dy = pt.y - activeTransform.startY;
+      setItems((prev) =>
+        prev.map((it) => {
+          if (it.id !== activeTransform.itemId) return it;
+          if (activeTransform.mode === "move") {
+            return {
+              ...it,
+              xNorm: Math.max(0, Math.min(1 - activeTransform.origW, activeTransform.origX + dx)),
+              yNorm: Math.max(0, Math.min(1 - activeTransform.origH, activeTransform.origY + dy)),
+            };
+          }
+          return {
+            ...it,
+            wNorm: Math.max(0.03, Math.min(1 - activeTransform.origX, activeTransform.origW + dx)),
+            hNorm: Math.max(0.018, Math.min(1 - activeTransform.origY, activeTransform.origH + dy)),
+          };
+        })
+      );
+      return;
+    }
     if (tool === "freehand" && freehandPts.length > 0) {
       setFreehandPts((prev) => [...prev, pt]);
     } else if (dragBox) {
@@ -276,7 +340,18 @@ export const VisualEditPdfWorkspace: React.FC<VisualEditPdfWorkspaceProps> = ({
     }
   };
 
-  const handleStagePointerUp = () => {
+  const handleStagePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (activeTransform) {
+      try {
+        if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+          e.currentTarget.releasePointerCapture(e.pointerId);
+        }
+      } catch {
+        // Ignore
+      }
+      setActiveTransform(null);
+      return;
+    }
     if (tool === "freehand" && freehandPts.length > 1) {
       const pts = freehandPts;
       setFreehandPts([]);
@@ -394,19 +469,49 @@ export const VisualEditPdfWorkspace: React.FC<VisualEditPdfWorkspaceProps> = ({
 
   const visibleOnPage = useMemo(() => {
     return items
-      .map((item) => {
+      .map((item, orderIdx) => {
         const pages = resolveScopePages(
           item.scopeMode,
           item.originPage,
           totalPages,
           item.customPages
         );
-        return { item, pages, hitsCurrent: pages.includes(pageNum) };
+        return { item, orderIdx, pages, hitsCurrent: pages.includes(pageNum) };
       })
       .filter((x) => x.hitsCurrent);
   }, [items, pageNum, totalPages]);
 
   const selectedItem = items.find((i) => i.id === selectedId) ?? items[items.length - 1] ?? null;
+  const selectedIndex = selectedItem ? items.findIndex((i) => i.id === selectedItem.id) : -1;
+
+  const moveItemLayer = (
+    id: string,
+    direction: "forward" | "backward" | "front" | "back"
+  ) => {
+    setItems((prev) => {
+      const idx = prev.findIndex((x) => x.id === id);
+      if (idx === -1) return prev;
+      const copy = [...prev];
+      const [target] = copy.splice(idx, 1);
+      if (direction === "forward") {
+        copy.splice(Math.min(copy.length, idx + 1), 0, target);
+      } else if (direction === "backward") {
+        copy.splice(Math.max(0, idx - 1), 0, target);
+      } else if (direction === "front") {
+        copy.push(target);
+      } else {
+        copy.unshift(target);
+      }
+      return copy;
+    });
+  };
+
+  const updateItemOpacity = (id: string, opacity: number) => {
+    const clamped = Math.max(0.1, Math.min(1, opacity));
+    setItems((prev) =>
+      prev.map((x) => (x.id === id ? { ...x, opacity: clamped } : x))
+    );
+  };
 
   const handleSave = async (choosePath: boolean) => {
     if (!activeFile || items.length === 0) return;
@@ -538,6 +643,8 @@ export const VisualEditPdfWorkspace: React.FC<VisualEditPdfWorkspaceProps> = ({
               <span className="text-[11px] font-medium text-[var(--accent-text)]">
                 {tool === "freehand"
                   ? "Desenhe livremente direto sobre o PDF"
+                  : items.length > 0
+                  ? "Arraste caixas para mover ou clique em área livre para adicionar"
                   : "Clique e arraste na página para aplicar"}
               </span>
 
@@ -588,65 +695,77 @@ export const VisualEditPdfWorkspace: React.FC<VisualEditPdfWorkspaceProps> = ({
                     />
 
                     {/* Existing Edit Items on Current Page */}
-                    {visibleOnPage.map(({ item }) => {
+                    {visibleOnPage.map(({ item, orderIdx }) => {
                       const isSel = item.id === selectedItem?.id;
+                      const isMovingThis =
+                        activeTransform?.itemId === item.id && activeTransform.mode === "move";
+                      const itemOpacity = item.opacity ?? (item.kind === "highlight" ? 0.35 : 1);
+
                       return (
                         <div
                           key={item.id}
-                          onPointerDown={(ev) => {
-                            ev.stopPropagation();
-                            setSelectedId(item.id);
-                          }}
+                          onPointerDown={(ev) => startItemTransform(ev, item, "move")}
                           style={{
                             left: `${item.xNorm * 100}%`,
                             top: `${item.yNorm * 100}%`,
                             width: `${item.wNorm * 100}%`,
                             height: `${item.hNorm * 100}%`,
-                            backgroundColor:
-                              item.kind === "whiteout"
-                                ? "#ffffff"
-                                : item.kind === "highlight"
-                                ? `${item.colorHex ?? "#facc15"}59`
-                                : undefined,
-                            borderColor:
-                              item.kind === "rect"
-                                ? item.colorHex ?? "#ea580c"
-                                : isSel
-                                ? "#ea580c"
-                                : undefined,
-                            borderWidth:
-                              item.kind === "rect" ? `${item.borderWidth ?? 2}px` : undefined,
+                            zIndex: orderIdx + 1,
                           }}
-                          className={`absolute rounded-sm flex items-start justify-start ${
-                            item.kind === "rect"
-                              ? "border-solid"
-                              : item.kind === "whiteout"
-                              ? "border border-dashed border-zinc-400"
-                              : isSel
+                          className={`absolute rounded-sm ${
+                            isMovingThis ? "cursor-grabbing" : "cursor-move"
+                          } ${
+                            isSel
                               ? "ring-2 ring-orange-500"
+                              : item.kind === "whiteout"
+                              ? "ring-1 ring-dashed ring-zinc-400 hover:ring-orange-400"
                               : "hover:ring-1 hover:ring-orange-400"
                           }`}
                         >
-                          {item.kind === "text" && (
-                            <div
-                              style={{
-                                color: item.colorHex ?? "#111827",
-                                fontSize: `${Math.max(10, (item.fontSize ?? 14) * 0.92)}px`,
-                                fontWeight: item.bold ? 700 : 400,
-                              }}
-                              className="w-full h-full px-1 leading-snug whitespace-pre-wrap overflow-hidden pointer-events-none"
-                            >
-                              {item.text}
-                            </div>
-                          )}
-                          {item.kind === "image_png" && item.imageBase64 && (
-                            <img
-                              src={item.imageBase64}
-                              alt="Elemento"
-                              draggable={false}
-                              className="w-full h-full object-contain pointer-events-none"
-                            />
-                          )}
+                          {/* Inner visual layer with element opacity (keeps selection ring & controls crisp) */}
+                          <div
+                            style={{
+                              opacity: itemOpacity,
+                              backgroundColor:
+                                item.kind === "whiteout"
+                                  ? "#ffffff"
+                                  : item.kind === "highlight"
+                                  ? item.colorHex ?? "#facc15"
+                                  : undefined,
+                              borderColor:
+                                item.kind === "rect"
+                                  ? item.colorHex ?? "#ea580c"
+                                  : undefined,
+                              borderWidth:
+                                item.kind === "rect" ? `${item.borderWidth ?? 2}px` : undefined,
+                            }}
+                            className={`w-full h-full rounded-sm flex items-start justify-start pointer-events-none ${
+                              item.kind === "rect" ? "border-solid" : ""
+                            }`}
+                          >
+                            {item.kind === "text" && (
+                              <div
+                                style={{
+                                  color: item.colorHex ?? "#111827",
+                                  fontSize: `${Math.max(10, (item.fontSize ?? 14) * 0.92)}px`,
+                                  fontWeight: item.bold ? 700 : 400,
+                                }}
+                                className="w-full h-full px-1 leading-snug whitespace-pre-wrap overflow-hidden"
+                              >
+                                {item.text}
+                              </div>
+                            )}
+                            {item.kind === "image_png" && item.imageBase64 && (
+                              <img
+                                src={item.imageBase64}
+                                alt="Elemento"
+                                draggable={false}
+                                className="w-full h-full object-contain"
+                              />
+                            )}
+                          </div>
+
+                          {/* Delete handle */}
                           <button
                             type="button"
                             onPointerDown={(ev) => ev.stopPropagation()}
@@ -654,10 +773,20 @@ export const VisualEditPdfWorkspace: React.FC<VisualEditPdfWorkspaceProps> = ({
                               ev.stopPropagation();
                               setItems((prev) => prev.filter((x) => x.id !== item.id));
                             }}
-                            className="absolute -top-2.5 -right-2.5 w-5 h-5 rounded-full bg-red-600 text-white flex items-center justify-center shadow hover:bg-red-700 cursor-pointer"
+                            title="Remover elemento"
+                            className="absolute -top-2.5 -right-2.5 w-5 h-5 rounded-full bg-red-600 text-white flex items-center justify-center shadow hover:bg-red-700 cursor-pointer z-10"
                           >
                             <X className="w-3 h-3" />
                           </button>
+
+                          {/* Resize handle (bottom-right) */}
+                          {isSel && (
+                            <div
+                              onPointerDown={(ev) => startItemTransform(ev, item, "resize")}
+                              title="Arraste para redimensionar"
+                              className="absolute -bottom-1.5 -right-1.5 w-3.5 h-3.5 rounded-sm sunfox-gradient border border-white shadow cursor-nwse-resize z-10"
+                            />
+                          )}
                         </div>
                       );
                     })}
@@ -906,6 +1035,104 @@ export const VisualEditPdfWorkspace: React.FC<VisualEditPdfWorkspaceProps> = ({
               </div>
             </div>
 
+            {/* Selected Element Inspector: Layer Order + Opacity + Move hint */}
+            {selectedItem && (
+              <div className="surface-card rounded-2xl p-4 space-y-3 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 font-semibold text-main min-w-0">
+                    <Layers className="w-3.5 h-3.5 text-[var(--accent-icon)] shrink-0" />
+                    <span className="truncate">
+                      Elemento #{selectedIndex + 1}
+                    </span>
+                  </div>
+                  <span className="inline-flex items-center gap-1 text-[10px] text-muted shrink-0">
+                    <Move className="w-3 h-3" />
+                    Arraste p/ mover
+                  </span>
+                </div>
+
+                {/* Layer Z-Order Controls */}
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between text-[11px] text-sub">
+                    <span>Ordem / Camada</span>
+                    <span className="text-muted tabular-nums">
+                      {selectedIndex + 1} de {items.length}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <button
+                      type="button"
+                      disabled={selectedIndex <= 0}
+                      onClick={() => moveItemLayer(selectedItem.id, "backward")}
+                      title="Enviar uma camada para trás"
+                      className="btn-secondary inline-flex items-center justify-center gap-1.5 py-1.5 px-2.5 rounded-lg text-[11px] cursor-pointer disabled:opacity-40"
+                    >
+                      <ArrowDown className="w-3.5 h-3.5 text-[var(--accent-icon)]" />
+                      Para trás
+                    </button>
+                    <button
+                      type="button"
+                      disabled={selectedIndex >= items.length - 1}
+                      onClick={() => moveItemLayer(selectedItem.id, "forward")}
+                      title="Trazer uma camada para frente"
+                      className="btn-secondary inline-flex items-center justify-center gap-1.5 py-1.5 px-2.5 rounded-lg text-[11px] cursor-pointer disabled:opacity-40"
+                    >
+                      <ArrowUp className="w-3.5 h-3.5 text-[var(--accent-icon)]" />
+                      Para frente
+                    </button>
+                    <button
+                      type="button"
+                      disabled={selectedIndex <= 0}
+                      onClick={() => moveItemLayer(selectedItem.id, "back")}
+                      title="Enviar para trás de tudo (fundo)"
+                      className="btn-secondary inline-flex items-center justify-center gap-1.5 py-1 px-2 rounded-lg text-[10px] text-sub cursor-pointer disabled:opacity-40"
+                    >
+                      <SendToBack className="w-3 h-3" />
+                      Fundo
+                    </button>
+                    <button
+                      type="button"
+                      disabled={selectedIndex >= items.length - 1}
+                      onClick={() => moveItemLayer(selectedItem.id, "front")}
+                      title="Trazer para frente de tudo (topo)"
+                      className="btn-secondary inline-flex items-center justify-center gap-1.5 py-1 px-2 rounded-lg text-[10px] text-sub cursor-pointer disabled:opacity-40"
+                    >
+                      <BringToFront className="w-3 h-3" />
+                      Topo
+                    </button>
+                  </div>
+                </div>
+
+                {/* Live Opacity Slider */}
+                <div className="pt-2 border-t border-subtle space-y-1.5">
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="text-sub">Opacidade</span>
+                    <span className="font-semibold text-main tabular-nums">
+                      {Math.round(
+                        (selectedItem.opacity ??
+                          (selectedItem.kind === "highlight" ? 0.35 : 1)) * 100
+                      )}
+                      %
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min="10"
+                    max="100"
+                    step="5"
+                    value={Math.round(
+                      (selectedItem.opacity ??
+                        (selectedItem.kind === "highlight" ? 0.35 : 1)) * 100
+                    )}
+                    onChange={(e) =>
+                      updateItemOpacity(selectedItem.id, Number(e.target.value) / 100)
+                    }
+                    className="w-full accent-orange-500 cursor-pointer"
+                  />
+                </div>
+              </div>
+            )}
+
             {/* Scope + Applied Elements List + Save */}
             <div className="surface-card rounded-2xl p-4 space-y-3 text-xs">
               <div className="font-semibold text-main">Escopo do elemento</div>
@@ -979,7 +1206,7 @@ export const VisualEditPdfWorkspace: React.FC<VisualEditPdfWorkspaceProps> = ({
               </div>
 
               {items.length > 0 && (
-                <div className="max-h-28 overflow-y-auto space-y-1">
+                <div className="max-h-36 overflow-y-auto space-y-1">
                   {items.map((it, idx) => (
                     <div
                       key={it.id}
@@ -987,24 +1214,52 @@ export const VisualEditPdfWorkspace: React.FC<VisualEditPdfWorkspaceProps> = ({
                         setSelectedId(it.id);
                         jumpToPage(it.originPage);
                       }}
-                      className={`px-2.5 py-1 rounded-lg flex items-center justify-between text-[11px] cursor-pointer ${
+                      className={`px-2.5 py-1.5 rounded-lg flex items-center justify-between gap-1.5 text-[11px] cursor-pointer ${
                         selectedItem?.id === it.id ? "option-card-active" : "surface-subtle"
                       }`}
                     >
-                      <span className="truncate text-main">
-                        #{idx + 1} {it.kind === "text" ? `"${it.text?.slice(0, 16)}"` : it.kind} •{" "}
+                      <span className="truncate text-main flex-1 min-w-0">
+                        #{idx + 1} {it.kind === "text" ? `"${it.text?.slice(0, 14)}"` : it.kind} •{" "}
+                        {Math.round((it.opacity ?? (it.kind === "highlight" ? 0.35 : 1)) * 100)}% •{" "}
                         {describeScope(it.scopeMode, it.originPage, totalPages, it.customPages)}
                       </span>
-                      <button
-                        type="button"
-                        onClick={(ev) => {
-                          ev.stopPropagation();
-                          setItems((prev) => prev.filter((x) => x.id !== it.id));
-                        }}
-                        className="text-muted hover:text-red-600 cursor-pointer"
-                      >
-                        <X className="w-3 h-3" />
-                      </button>
+                      <div className="flex items-center gap-0.5 shrink-0">
+                        <button
+                          type="button"
+                          disabled={idx === 0}
+                          onClick={(ev) => {
+                            ev.stopPropagation();
+                            moveItemLayer(it.id, "backward");
+                          }}
+                          title="Enviar para trás"
+                          className="p-0.5 rounded text-muted hover:text-main disabled:opacity-30 cursor-pointer"
+                        >
+                          <ArrowDown className="w-3 h-3" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={idx === items.length - 1}
+                          onClick={(ev) => {
+                            ev.stopPropagation();
+                            moveItemLayer(it.id, "forward");
+                          }}
+                          title="Trazer para frente"
+                          className="p-0.5 rounded text-muted hover:text-main disabled:opacity-30 cursor-pointer"
+                        >
+                          <ArrowUp className="w-3 h-3" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(ev) => {
+                            ev.stopPropagation();
+                            setItems((prev) => prev.filter((x) => x.id !== it.id));
+                          }}
+                          title="Remover elemento"
+                          className="p-0.5 rounded text-muted hover:text-red-600 cursor-pointer"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      </div>
                     </div>
                   ))}
                 </div>

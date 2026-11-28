@@ -4041,6 +4041,37 @@ fn apply_visual_overlays_to_doc(
         let res_id = ensure_page_resources_dict(doc, page_id);
         let mut ops = Vec::new();
 
+        let register_alpha_gs = |doc: &mut Document,
+                                 gs_cache: &mut HashMap<u32, ObjectId>,
+                                 res_id: ObjectId,
+                                 alpha: f32|
+         -> Option<String> {
+            let clamped = alpha.clamp(0.05, 1.0);
+            if clamped >= 0.995 {
+                return None;
+            }
+            let alpha_key = (clamped * 100.0).round() as u32;
+            let gs_id = *gs_cache.entry(alpha_key).or_insert_with(|| {
+                doc.add_object(dictionary! {
+                    "Type" => "ExtGState",
+                    "ca" => clamped,
+                    "CA" => clamped,
+                })
+            });
+            let gs_name = format!("PandoraAlphaGS{}", alpha_key);
+            if let Ok(res_dict) = doc.get_dictionary_mut(res_id) {
+                let mut gstates = res_dict
+                    .get(b"ExtGState")
+                    .ok()
+                    .and_then(|o| o.as_dict().ok())
+                    .cloned()
+                    .unwrap_or_default();
+                gstates.set(gs_name.as_str(), Object::Reference(gs_id));
+                res_dict.set("ExtGState", Object::Dictionary(gstates));
+            }
+            Some(gs_name)
+        };
+
         match ov.kind.as_str() {
             "redaction" => {
                 ops.push(Operation::new("q", vec![]));
@@ -4053,7 +4084,16 @@ fn apply_visual_overlays_to_doc(
                 ops.push(Operation::new("Q", vec![]));
             }
             "whiteout" => {
+                let gs_name = register_alpha_gs(
+                    doc,
+                    &mut gs_cache,
+                    res_id,
+                    ov.opacity.unwrap_or(1.0),
+                );
                 ops.push(Operation::new("q", vec![]));
+                if let Some(name) = gs_name {
+                    ops.push(Operation::new("gs", vec![Object::Name(name.into_bytes())]));
+                }
                 ops.push(Operation::new("rg", vec![1.0f32.into(), 1.0f32.into(), 1.0f32.into()]));
                 ops.push(Operation::new(
                     "re",
@@ -4064,28 +4104,16 @@ fn apply_visual_overlays_to_doc(
             }
             "highlight" => {
                 let (r, g, b) = parse_hex_rgb(ov.color_hex.as_deref(), (0.98, 0.80, 0.08));
-                let alpha = ov.opacity.unwrap_or(0.34).clamp(0.08, 0.85);
-                let alpha_key = (alpha * 100.0).round() as u32;
-                let gs_id = *gs_cache.entry(alpha_key).or_insert_with(|| {
-                    doc.add_object(dictionary! {
-                        "Type" => "ExtGState",
-                        "ca" => alpha,
-                        "CA" => alpha,
-                    })
-                });
-                let gs_name = format!("PandoraHlGS{}", alpha_key);
-                if let Ok(res_dict) = doc.get_dictionary_mut(res_id) {
-                    let mut gstates = res_dict
-                        .get(b"ExtGState")
-                        .ok()
-                        .and_then(|o| o.as_dict().ok())
-                        .cloned()
-                        .unwrap_or_default();
-                    gstates.set(gs_name.as_str(), Object::Reference(gs_id));
-                    res_dict.set("ExtGState", Object::Dictionary(gstates));
-                }
+                let gs_name = register_alpha_gs(
+                    doc,
+                    &mut gs_cache,
+                    res_id,
+                    ov.opacity.unwrap_or(0.35),
+                );
                 ops.push(Operation::new("q", vec![]));
-                ops.push(Operation::new("gs", vec![Object::Name(gs_name.into_bytes())]));
+                if let Some(name) = gs_name {
+                    ops.push(Operation::new("gs", vec![Object::Name(name.into_bytes())]));
+                }
                 ops.push(Operation::new("rg", vec![r.into(), g.into(), b.into()]));
                 ops.push(Operation::new(
                     "re",
@@ -4097,7 +4125,16 @@ fn apply_visual_overlays_to_doc(
             "rect" => {
                 let (r, g, b) = parse_hex_rgb(ov.color_hex.as_deref(), (0.92, 0.35, 0.05));
                 let bw = ov.border_width.unwrap_or(1.8).clamp(0.5, 10.0);
+                let gs_name = register_alpha_gs(
+                    doc,
+                    &mut gs_cache,
+                    res_id,
+                    ov.opacity.unwrap_or(1.0),
+                );
                 ops.push(Operation::new("q", vec![]));
+                if let Some(name) = gs_name {
+                    ops.push(Operation::new("gs", vec![Object::Name(name.into_bytes())]));
+                }
                 ops.push(Operation::new("RG", vec![r.into(), g.into(), b.into()]));
                 ops.push(Operation::new("w", vec![bw.into()]));
                 ops.push(Operation::new(
@@ -4130,8 +4167,17 @@ fn apply_visual_overlays_to_doc(
                     let leading = fsize * 1.25;
                     let lines: Vec<&str> = txt.lines().collect();
                     let top_baseline = draw_y + draw_h - fsize;
+                    let gs_name = register_alpha_gs(
+                        doc,
+                        &mut gs_cache,
+                        res_id,
+                        ov.opacity.unwrap_or(1.0),
+                    );
 
                     ops.push(Operation::new("q", vec![]));
+                    if let Some(name) = gs_name {
+                        ops.push(Operation::new("gs", vec![Object::Name(name.into_bytes())]));
+                    }
                     ops.push(Operation::new("rg", vec![r.into(), g.into(), b.into()]));
                     ops.push(Operation::new("BT", vec![]));
                     ops.push(Operation::new(
@@ -4233,7 +4279,16 @@ fn apply_visual_overlays_to_doc(
                         res_dict.set("XObject", Object::Dictionary(xobjs));
                     }
 
+                    let gs_name = register_alpha_gs(
+                        doc,
+                        &mut gs_cache,
+                        res_id,
+                        ov.opacity.unwrap_or(1.0),
+                    );
                     ops.push(Operation::new("q", vec![]));
+                    if let Some(name) = gs_name {
+                        ops.push(Operation::new("gs", vec![Object::Name(name.into_bytes())]));
+                    }
                     ops.push(Operation::new(
                         "cm",
                         vec![
