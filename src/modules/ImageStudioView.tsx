@@ -5,6 +5,7 @@ import { api, extractErrorMessage, pickFiles } from "@/services/tauriApi";
 import { useToasts } from "@/context/ToastContext";
 import { DropZoneCard } from "@/components/DropZoneCard";
 import { JobResultBanner } from "@/components/JobResultBanner";
+import { BatchProgressBar } from "@/components/SkeletonLoader";
 
 interface ImageStudioViewProps {
   initialFiles?: FileEntryInfo[];
@@ -148,6 +149,15 @@ export const ImageStudioView: React.FC<ImageStudioViewProps> = ({
         <ImageIcon className="w-5 h-5 text-[var(--accent-icon)]" />
         <h1 className="text-lg font-semibold text-main">Converter e Comprimir Imagens</h1>
       </div>
+
+      {busy && (
+        <BatchProgressBar
+          label={`Processando ${files.length} imagem(ns)...`}
+          current={1}
+          total={1}
+          indeterminate
+        />
+      )}
 
       <JobResultBanner job={job} error={error} onDismiss={() => { setJob(null); setError(null); }} />
 

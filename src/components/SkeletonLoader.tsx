@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 
 export const SkeletonCardGrid: React.FC<{ count?: number; colsClass?: string }> = ({
   count = 4,
@@ -45,24 +45,54 @@ export const BatchProgressBar: React.FC<{
   total: number;
   indeterminate?: boolean;
 }> = ({ label, current, total, indeterminate = false }) => {
-  const pct =
-    indeterminate || total <= 0 ? 100 : Math.min(100, Math.round((current / total) * 100));
+  const [simPct, setSimPct] = useState(6);
+  const [elapsedSec, setElapsedSec] = useState(0);
+
+  useEffect(() => {
+    if (!indeterminate && total > 0) {
+      setSimPct(0);
+      setElapsedSec(0);
+      return;
+    }
+    const started = Date.now();
+    setSimPct(6);
+    setElapsedSec(0);
+
+    const timer = window.setInterval(() => {
+      const sec = (Date.now() - started) / 1000;
+      setElapsedSec(Math.floor(sec));
+      // Smooth asymptotic progress curve approaching 95% while awaiting backend completion
+      const estimated = Math.min(95, Math.max(6, Math.round(95 * (1 - Math.exp(-sec / 5.5)))));
+      setSimPct((prev) => Math.max(prev, estimated));
+    }, 180);
+
+    return () => window.clearInterval(timer);
+  }, [indeterminate, total, label]);
+
+  const isExact = !indeterminate && total > 0;
+  const pct = isExact ? Math.min(100, Math.round((current / total) * 100)) : simPct;
+
   return (
-    <div className="surface-card rounded-xl p-4 space-y-2">
-      <div className="flex items-center justify-between gap-2 text-xs">
+    <div className="surface-card rounded-xl p-4 space-y-2.5">
+      <div className="flex items-center justify-between gap-3 text-xs">
         <span className="font-medium text-main truncate">{label}</span>
-        {!indeterminate && total > 0 && (
-          <span className="text-muted tabular-nums shrink-0">
-            {current}/{total} ({pct}%)
+        <div className="flex items-center gap-2 tabular-nums shrink-0">
+          {isExact ? (
+            <span className="text-muted">
+              {current}/{total}
+            </span>
+          ) : elapsedSec >= 2 ? (
+            <span className="text-muted">{elapsedSec}s</span>
+          ) : null}
+          <span className="px-2 py-0.5 rounded-md pill-accent text-[11px] font-semibold">
+            {pct}%
           </span>
-        )}
+        </div>
       </div>
-      <div className="w-full h-2 rounded-full surface-subtle overflow-hidden">
+      <div className="w-full h-2.5 rounded-full surface-subtle overflow-hidden">
         <div
-          className={`h-full rounded-full sunfox-gradient transition-all duration-300 ${
-            indeterminate ? "progress-indeterminate w-2/5" : ""
-          }`}
-          style={indeterminate ? undefined : { width: `${pct}%` }}
+          className="h-full rounded-full sunfox-gradient transition-all duration-300 ease-out"
+          style={{ width: `${pct}%` }}
         />
       </div>
     </div>
