@@ -2,6 +2,17 @@
 
 Todas as mudanças relevantes do **Pandora** são documentadas neste arquivo seguindo o formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
+## [1.6.0] - 2026-11-28
+
+### Changed
+- **Download 100% manual com staging temporário em todos os módulos:**
+  - Todos os comandos de processamento no backend Rust (`PDF`, `Compactar`, `Imagens`, `Vídeo e Áudio`, `Planilhas e Dados`, `Privacidade` e `Automações`) agora gravam os arquivos gerados exclusivamente na pasta temporária interna do Pandora (`temp/`) até que o usuário clique manualmente em **Baixar arquivo** / **Baixar todos** / **Baixar parte**. Nenhum arquivo é mais salvo automaticamente na pasta de origem ou em `Downloads`.
+  - `JobResultBanner` agora adota `stagedDownloadOnly = true` por padrão e só exibe o botão **Abrir pasta** depois que o usuário efetivamente baixa o arquivo (ou o lote completo via **Baixar todos**), apontando sempre para o destino escolhido pelo usuário.
+  - `VisualSplitPdfWorkspace` oculta o botão **Abrir pasta** até o download manual de uma ou mais partes.
+  - Removidos diálogos prévios de "Salvar como" / "Pasta de saída" e caminhos automáticos na pasta de origem em **Editar PDF**, **Ocultar dados (LGPD)**, **Girar PDF**, **Assinar PDF**, **Imagens → PDF**, **Extrair imagens do PDF**, **Compactar**, **Imagens**, **Automações** e **Ações rápidas da tela inicial**.
+
+---
+
 ## [1.5.0] - 2026-11-28
 
 ### Added
