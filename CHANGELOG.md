@@ -2,6 +2,19 @@
 
 Todas as mudanças relevantes do **Pandora** são documentadas neste arquivo seguindo o formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
+## [1.9.0] - 2026-11-28
+
+### Added
+- **Bloqueio de documento após assinatura (`DocMDP` / `FieldMDP` / `SigFieldLock` — ISO 32000-1):**
+  - Adicionado o checkbox **"Bloquear o documento após assinar"** no **Assinar PDF** (ideal para o último signatário de um ofício, contrato ou portaria). Quando marcado, grava `/Reference` (`/DocMDP /P 1` + `/FieldMDP /Action /All`), `/Perms /DocMDP` e `/Lock /SigFieldLock` no padrão oficial do Adobe Acrobat, impedindo novas edições ou assinaturas futuras (desmarcado por padrão para manter co-assinaturas livres).
+
+### Improved
+- **Polimento visual corporativo na assinatura digital (`VisualSignPdfWorkspace`):**
+  - **Margens automáticas acima do rodapé (`44 pt` inferior × `36 pt` direita):** no modo **Automática**, a assinatura agora posiciona-se naturalmente acima da linha padrão de rodapé/paginação (*"Página 1 de X"*) sem sobrepor o texto do rodapé.
+  - **Largura dinâmica da coluna esquerda:** no modo gráfico **Texto**, a coluna esquerda se ajusta à largura real do nome do titular, eliminando o vão vazio central e ampliando a legibilidade dos metadados à direita (além de centralizar a marca d'água opcional exatamente no eixo entre as duas colunas).
+
+---
+
 ## [1.8.0] - 2026-11-28
 
 ### Added
