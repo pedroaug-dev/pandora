@@ -429,11 +429,11 @@ html.dark .tool-tile:hover {
   box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.09);
 }
 
-/* Vivid, cohesive corporate category icon tiles (zero orange clutter) */
+/* Distinct color-coded category icon tiles for instant visual scanning across all 31+ tools */
 .icon-tile-organize {
-  background: linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%);
+  background: linear-gradient(135deg, #ff9f2e 0%, #ea580c 100%);
   color: #ffffff;
-  box-shadow: 0 3px 10px rgba(29, 78, 216, 0.25);
+  box-shadow: 0 3px 10px rgba(234, 88, 12, 0.25);
 }
 
 .icon-tile-optimize {
@@ -443,27 +443,27 @@ html.dark .tool-tile:hover {
 }
 
 .icon-tile-topdf {
-  background: linear-gradient(135deg, #06b6d4 0%, #0284c7 100%);
+  background: linear-gradient(135deg, #fbbf24 0%, #d97706 100%);
   color: #ffffff;
-  box-shadow: 0 3px 10px rgba(2, 132, 199, 0.24);
+  box-shadow: 0 3px 10px rgba(217, 119, 6, 0.24);
 }
 
 .icon-tile-frompdf {
-  background: linear-gradient(135deg, #38bdf8 0%, #0369a1 100%);
+  background: linear-gradient(135deg, #38bdf8 0%, #0284c7 100%);
   color: #ffffff;
-  box-shadow: 0 3px 10px rgba(3, 105, 161, 0.22);
+  box-shadow: 0 3px 10px rgba(2, 132, 199, 0.22);
 }
 
 .icon-tile-edit {
-  background: linear-gradient(135deg, #818cf8 0%, #4f46e5 100%);
+  background: linear-gradient(135deg, #a78bfa 0%, #7c3aed 100%);
   color: #ffffff;
-  box-shadow: 0 3px 10px rgba(79, 70, 229, 0.22);
+  box-shadow: 0 3px 10px rgba(124, 58, 237, 0.22);
 }
 
 .icon-tile-security {
-  background: linear-gradient(135deg, #475569 0%, #1e293b 100%);
+  background: linear-gradient(135deg, #64748b 0%, #334155 100%);
   color: #ffffff;
-  box-shadow: 0 3px 10px rgba(30, 41, 59, 0.25);
+  box-shadow: 0 3px 10px rgba(51, 65, 85, 0.22);
 }
 
 .icon-tile-brand {

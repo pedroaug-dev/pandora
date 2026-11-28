@@ -2,6 +2,13 @@
 
 Todas as mudanças relevantes do **Pandora** são documentadas neste arquivo seguindo o formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
+## [2.0.1] - 2026-11-28
+
+### Fixed
+- **Cores distintas nos ícones das categorias de ferramentas (`src/index.css`):** restaurada a diferenciação cromática imediata por grupo nos cards de ferramentas (**Organizar** laranja/coral, **Otimizar** verde esmeralda, **Para PDF** âmbar/dourado, **De PDF** azul celeste, **Editar** violeta e **Segurança** grafite), preservando toda a identidade visual do aplicativo no tema azul **Pandora Horizon**.
+
+---
+
 ## [2.0.0] - 2026-11-28
 
 ### Changed — Nova Identidade Corporativa **Pandora Horizon** & Proteção Proprietária
