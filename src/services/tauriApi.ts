@@ -216,6 +216,7 @@ export const api = {
     certThumbprint?: string | null;
     reason?: string | null;
     location?: string | null;
+    lockDocument?: boolean;
     outputPath?: string | null;
   }) =>
     invoke<JobTelemetry>("pdf_sign_document", {
@@ -226,6 +227,7 @@ export const api = {
       certThumbprint: args.certThumbprint ?? null,
       reason: args.reason ?? null,
       location: args.location ?? null,
+      lockDocument: args.lockDocument ?? false,
       outputPath: args.outputPath ?? null,
     }),
   pdfProtectUnlock: (args: {

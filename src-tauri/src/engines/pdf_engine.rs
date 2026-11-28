@@ -5381,6 +5381,7 @@ fn embed_pdf_pkcs7_signature(
     cert_source: SigningCertSource<'_>,
     reason: Option<&str>,
     location: Option<&str>,
+    lock_document: bool,
     out_path: &Path,
     runtime: &RuntimePaths,
 ) -> PandoraResult<bool> {
@@ -5453,7 +5454,47 @@ fn embed_pdf_pkcs7_signature(
     if let Some(l) = location.filter(|s| !s.trim().is_empty()) {
         sig_dict.set("Location", Object::string_literal(encode_pdf_winansi(l.trim())));
     }
+
+    // Optional ISO 32000-1 Document Lock after signing (identical to Adobe Acrobat's "Lock document after signing")
+    if lock_document {
+        let mut refs: Vec<Object> = Vec::new();
+        if incremental_ctx.is_none() {
+            // First signature: certify with DocMDP P=1 (no changes permitted)
+            refs.push(Object::Dictionary(dictionary! {
+                "Type" => "SigRef",
+                "TransformMethod" => "DocMDP",
+                "TransformParams" => dictionary! {
+                    "Type" => "TransformParams",
+                    "P" => 1i64,
+                    "V" => "1.2",
+                },
+            }));
+        }
+        refs.push(Object::Dictionary(dictionary! {
+            "Type" => "SigRef",
+            "TransformMethod" => "FieldMDP",
+            "TransformParams" => dictionary! {
+                "Type" => "TransformParams",
+                "Action" => "All",
+                "V" => "1.2",
+            },
+        }));
+        sig_dict.set("Reference", Object::Array(refs));
+    }
+
     let sig_id = doc.add_object(Object::Dictionary(sig_dict));
+
+    if lock_document && incremental_ctx.is_none() {
+        if let Ok(cat_id) = doc.trailer.get(b"Root").and_then(|o| o.as_reference()) {
+            if let Ok(cat) = doc.get_dictionary_mut(cat_id) {
+                cat.set(
+                    "Perms",
+                    Object::Dictionary(dictionary! { "DocMDP" => Object::Reference(sig_id) }),
+                );
+                dirty_ids.insert(cat_id);
+            }
+        }
+    }
 
     let unique_suffix = &uuid::Uuid::new_v4().simple().to_string()[..8];
     let mut widget_dict = dictionary! {
@@ -5465,6 +5506,14 @@ fn embed_pdf_pkcs7_signature(
         "Rect" => Object::Array(vec![0.into(), 0.into(), 0.into(), 0.into()]),
         "V" => Object::Reference(sig_id),
     };
+    if lock_document {
+        let lock_id = doc.add_object(dictionary! {
+            "Type" => "SigFieldLock",
+            "Action" => "All",
+            "P" => 1i64,
+        });
+        widget_dict.set("Lock", Object::Reference(lock_id));
+    }
     if let Some(pid) = target_page_id {
         widget_dict.set("P", Object::Reference(pid));
         // Embed primary visual signature directly as the clickable /AP /N Appearance Stream of the Sig Widget!
@@ -5595,6 +5644,7 @@ pub fn sign_pdf_document(
     cert_thumbprint: Option<&str>,
     reason: Option<&str>,
     location: Option<&str>,
+    lock_document: bool,
     output_path: Option<&Path>,
     runtime: &RuntimePaths,
 ) -> PandoraResult<JobTelemetry> {
@@ -5643,6 +5693,7 @@ pub fn sign_pdf_document(
             SigningCertSource::WindowsStore { thumbprint: thumb },
             reason,
             location,
+            lock_document,
             &out_path,
             runtime,
         )?;
@@ -5652,6 +5703,9 @@ pub fn sign_pdf_document(
         ));
         if used_inc {
             notes.push("Co-assinatura aplicada via Incremental Update (assinaturas anteriores preservadas).".into());
+        }
+        if lock_document {
+            notes.push("Documento bloqueado após assinatura (DocMDP / FieldMDP).".into());
         }
     } else if let Some(cp) = cert_path {
         let pwd = cert_password.unwrap_or("");
@@ -5667,6 +5721,7 @@ pub fn sign_pdf_document(
             },
             reason,
             location,
+            lock_document,
             &out_path,
             runtime,
         )?;
@@ -5676,6 +5731,9 @@ pub fn sign_pdf_document(
         ));
         if used_inc {
             notes.push("Co-assinatura aplicada via Incremental Update (assinaturas anteriores preservadas).".into());
+        }
+        if lock_document {
+            notes.push("Documento bloqueado após assinatura (DocMDP / FieldMDP).".into());
         }
     } else {
         if !overlays.is_empty() {
@@ -6188,6 +6246,7 @@ Remove-Item "Cert:\CurrentUser\My\$($ca.Thumbprint)" -Force
             None,
             Some("Aprovação Secretaria"),
             Some("Prefeitura Teste"),
+            false,
             Some(&pdf_signed1),
             &rt,
         )
@@ -6216,13 +6275,19 @@ Remove-Item "Cert:\CurrentUser\My\$($ca.Thumbprint)" -Force
             None,
             Some("Homologação Gabinete"),
             Some("Prefeitura Teste"),
+            true,
             Some(&pdf_signed2),
             &rt,
         )
-        .expect("sign 2 (incremental co-sign) failed");
+        .expect("sign 2 (incremental co-sign + lock) failed");
         assert!(
             job2.notes.iter().any(|n| n.contains("Incremental Update")),
             "expected incremental update note: {:?}",
+            job2.notes
+        );
+        assert!(
+            job2.notes.iter().any(|n| n.contains("bloqueado")),
+            "expected lock note: {:?}",
             job2.notes
         );
 

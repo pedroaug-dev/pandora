@@ -850,6 +850,7 @@ pub async fn pdf_sign_document(
     cert_thumbprint: Option<String>,
     reason: Option<String>,
     location: Option<String>,
+    lock_document: Option<bool>,
     output_path: Option<String>,
 ) -> PandoraResult<JobTelemetry> {
     let rt = Arc::clone(&state.runtime);
@@ -869,6 +870,7 @@ pub async fn pdf_sign_document(
             cert_thumbprint.as_deref(),
             reason.as_deref(),
             location.as_deref(),
+            lock_document.unwrap_or(false),
             Some(&target),
             &rt,
         )?;
