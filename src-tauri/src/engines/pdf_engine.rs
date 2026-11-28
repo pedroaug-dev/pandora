@@ -70,6 +70,21 @@ pub struct ImagesToPdfOptions {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PdfWatermarkItem {
+    pub image_base64: String,
+    pub x_norm: f32,
+    pub y_norm: f32,
+    pub w_norm: f32,
+    pub h_norm: f32,
+    pub angle_deg: f32,
+    pub opacity: f32,
+    #[serde(default)]
+    pub layer: Option<String>, // "behind" (Multiply) | "front" (Normal)
+    #[serde(default)]
+    pub pages: Option<String>, // None = all pages, or "1, 3-5"
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PdfStampOptions {
     pub watermark_text: Option<String>,
     pub watermark_opacity: f32,
@@ -91,6 +106,8 @@ pub struct PdfStampOptions {
     pub watermark_layer: Option<String>, // "behind" | "front"
     #[serde(default)]
     pub watermark_pages: Option<String>, // e.g. "1, 3-5" or None = all pages
+    #[serde(default)]
+    pub watermark_items: Option<Vec<PdfWatermarkItem>>,
     pub add_page_numbers: bool,
     pub page_number_format: Option<String>,
     pub page_number_position: Option<String>, // "bottom_center" | "bottom_right" | "bottom_left" | "top_right"
@@ -3926,6 +3943,73 @@ pub fn stamp_pdf(input_path: &Path, opts: &PdfStampOptions) -> PandoraResult<Job
 
     let mut wm_applied_pages = 0usize;
 
+    // Pre-prepare multi-item watermarks (text rendered at Hi-DPI for exact 10-font fidelity + images)
+    // Deduplicating identical images across pages via blake3 hash so even a 100-page PDF stays lightweight!
+    struct PreparedWmItem<'a> {
+        item: &'a PdfWatermarkItem,
+        img_id: ObjectId,
+        gs_id: ObjectId,
+        gs_name: String,
+        xobj_name: String,
+        page_set: Option<HashSet<u32>>,
+    }
+    let mut wm_img_cache: HashMap<[u8; 32], ObjectId> = HashMap::new();
+    let mut wm_gs_cache: HashMap<(u32, bool), (ObjectId, String)> = HashMap::new();
+    let mut prepared_items: Vec<PreparedWmItem<'_>> = Vec::new();
+    if let Some(ref items) = opts.watermark_items {
+        for (i, item) in items.iter().enumerate() {
+            if item.image_base64.trim().is_empty() {
+                continue;
+            }
+            let img_id = embed_base64_png_xobject(&mut doc, &item.image_base64, &mut wm_img_cache)?;
+            let item_opacity = item.opacity.clamp(0.05, 1.0);
+            let item_behind = item
+                .layer
+                .as_deref()
+                .map(|l| l.eq_ignore_ascii_case("behind"))
+                .unwrap_or(true);
+            let op_key = ((item_opacity * 100.0).round() as u32, item_behind);
+            let (item_gs_id, item_gs_name) = wm_gs_cache
+                .entry(op_key)
+                .or_insert_with(|| {
+                    let bm = if item_behind { "Multiply" } else { "Normal" };
+                    let id = doc.add_object(dictionary! {
+                        "Type" => "ExtGState",
+                        "ca" => item_opacity,
+                        "CA" => item_opacity,
+                        "BM" => bm,
+                    });
+                    let name = format!(
+                        "PandoraWmGS_{}_{}",
+                        op_key.0,
+                        if item_behind { "B" } else { "F" }
+                    );
+                    (id, name)
+                })
+                .clone();
+
+            let page_set = match item.pages.as_deref().filter(|s| !s.trim().is_empty()) {
+                Some(expr) => Some(
+                    parse_page_ranges(expr, total_pages as u32)?
+                        .into_iter()
+                        .flatten()
+                        .collect(),
+                ),
+                None => None,
+            };
+
+            prepared_items.push(PreparedWmItem {
+                item,
+                img_id,
+                gs_id: item_gs_id,
+                gs_name: item_gs_name,
+                xobj_name: format!("PandoraWmX{}", i),
+                page_set,
+            });
+        }
+    }
+    let mut multi_pages_touched: HashSet<u32> = HashSet::new();
+
     for (idx, (&pnum, &page_id)) in pages.iter().enumerate() {
         let (pw, ph, _) = get_page_box(&doc, page_id);
         let res_id = ensure_page_resources_dict(&mut doc, page_id);
@@ -3948,10 +4032,70 @@ pub fn stamp_pdf(input_path: &Path, opts: &PdfStampOptions) -> PandoraResult<Job
                 .cloned()
                 .unwrap_or_default();
             gstates.set("PandoraGS", Object::Reference(gs_id));
+
+            let mut xobjs = res_dict
+                .get(b"XObject")
+                .ok()
+                .and_then(|o| o.as_dict().ok())
+                .cloned()
+                .unwrap_or_default();
+
+            for pi in &prepared_items {
+                if pi.page_set.as_ref().map(|s| s.contains(&pnum)).unwrap_or(true) {
+                    gstates.set(pi.gs_name.as_str(), Object::Reference(pi.gs_id));
+                    xobjs.set(pi.xobj_name.as_str(), Object::Reference(pi.img_id));
+                }
+            }
+
             res_dict.set("ExtGState", Object::Dictionary(gstates));
+            if !xobjs.is_empty() {
+                res_dict.set("XObject", Object::Dictionary(xobjs));
+            }
         }
 
         let mut ops: Vec<Operation> = Vec::new();
+
+        // Render multi-item watermarks (supports multiple text boxes with 10 Windows fonts + multiple images!)
+        for pi in &prepared_items {
+            if !pi.page_set.as_ref().map(|s| s.contains(&pnum)).unwrap_or(true) {
+                continue;
+            }
+            multi_pages_touched.insert(pnum);
+            let draw_w = (pi.item.w_norm * pw).max(4.0);
+            let draw_h = (pi.item.h_norm * ph).max(4.0);
+            let center_x = pi.item.x_norm.clamp(0.0, 1.0) * pw;
+            let center_y = (1.0 - pi.item.y_norm.clamp(0.0, 1.0)) * ph;
+            let rad = (-pi.item.angle_deg).to_radians();
+            let cos_a = rad.cos();
+            let sin_a = rad.sin();
+
+            ops.push(Operation::new("q", vec![]));
+            ops.push(Operation::new("gs", vec![Object::Name(pi.gs_name.as_bytes().to_vec())]));
+            ops.push(Operation::new(
+                "cm",
+                vec![
+                    cos_a.into(),
+                    sin_a.into(),
+                    (-sin_a).into(),
+                    cos_a.into(),
+                    center_x.into(),
+                    center_y.into(),
+                ],
+            ));
+            ops.push(Operation::new(
+                "cm",
+                vec![
+                    draw_w.into(),
+                    0.into(),
+                    0.into(),
+                    draw_h.into(),
+                    (-draw_w / 2.0).into(),
+                    (-draw_h / 2.0).into(),
+                ],
+            ));
+            ops.push(Operation::new("Do", vec![Object::Name(pi.xobj_name.as_bytes().to_vec())]));
+            ops.push(Operation::new("Q", vec![]));
+        }
 
         let apply_wm_here = wm_page_set
             .as_ref()
@@ -4122,13 +4266,22 @@ pub fn stamp_pdf(input_path: &Path, opts: &PdfStampOptions) -> PandoraResult<Job
         .map_err(|e| PandoraError::Pdf(e.to_string()))?;
     let output_bytes = fs::metadata(&out_path)?.len();
 
-    let applied_count = if wm_applied_pages > 0 && !opts.add_page_numbers && opts.bates_prefix.is_none() {
+    let multi_count = multi_pages_touched.len();
+    let applied_count = if multi_count > 0 && !opts.add_page_numbers && opts.bates_prefix.is_none() {
+        multi_count
+    } else if wm_applied_pages > 0 && !opts.add_page_numbers && opts.bates_prefix.is_none() {
         wm_applied_pages
     } else {
         total_pages
     };
     let mut notes = Vec::new();
-    if wm_applied_pages > 0 {
+    if !prepared_items.is_empty() {
+        notes.push(format!(
+            "{} marca(s) d'água aplicada(s) em {} página(s).",
+            prepared_items.len(),
+            multi_count
+        ));
+    } else if wm_applied_pages > 0 {
         notes.push(format!(
             "Marca d'água {} • Fonte {}",
             if is_behind { "atrás do conteúdo" } else { "à frente do conteúdo" },
