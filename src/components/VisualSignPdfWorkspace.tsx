@@ -107,7 +107,9 @@ function loadSavedAppearance(): SignatureAppearanceConfig {
 /** Standard Adobe-style corporate signature dimensions in PDF points (~7.6cm x 2.3cm, ratio ~3.27:1). */
 const CERT_FIXED_PT_W = 216;
 const CERT_FIXED_PT_H = 66;
-const CERT_AUTO_MARGIN_PT = 22;
+/** Corporate right & bottom margins keeping the auto-placed seal cleanly above standard A4 footers ("Página 1 de X"). */
+const CERT_AUTO_MARGIN_RIGHT_PT = 36;
+const CERT_AUTO_MARGIN_BOTTOM_PT = 44;
 
 interface SignPlacement {
   id: string;
@@ -184,10 +186,9 @@ function wrapCanvasText(
   return lines;
 }
 
-/** Draws a subtle Adobe-inspired corporate digital seal watermark in the center (when `showLogo` is enabled). */
-function drawCorporateWatermark(ctx: CanvasRenderingContext2D, w: number, h: number) {
+/** Draws a subtle Adobe-inspired corporate digital seal watermark (when `showLogo` is enabled). */
+function drawCorporateWatermark(ctx: CanvasRenderingContext2D, cx: number, h: number) {
   ctx.save();
-  const cx = w * 0.48;
   const cy = h * 0.5;
   const r = h * 0.39;
   ctx.strokeStyle = "rgba(180, 62, 42, 0.13)";
@@ -221,7 +222,8 @@ function drawCorporateWatermark(ctx: CanvasRenderingContext2D, w: number, h: num
 /**
  * Generates a crisp, 100%-transparent Adobe-style corporate digital signature PNG (`1080 x 330`).
  * Supports all 4 graphic modes (Texto, Desenhar, Imagem, Nenhum), optional watermark logo,
- * configurable fields (Nome, Data, Localização, Motivo, Nome distinto, Etiquetas) and text alignment.
+ * configurable fields (Nome, Data, Localização, Motivo, Nome distinto, Etiquetas), dynamic column
+ * spacing for maximum readability, and text alignment.
  */
 async function buildCorporateSignaturePng(
   cert: CertificateInfo,
@@ -242,10 +244,6 @@ async function buildCorporateSignaturePng(
   // 100% transparent background — blends cleanly over letterheads, contracts & slides
   ctx.clearRect(0, 0, W, H);
 
-  if (appearance.showLogo) {
-    drawCorporateWatermark(ctx, W, H);
-  }
-
   const cleanName = extractCleanCertName(cert.subject_cn);
   const graphicSrc =
     appearance.graphicMode === "draw"
@@ -258,21 +256,18 @@ async function buildCorporateSignaturePng(
     appearance.graphicMode === "text" ||
     ((appearance.graphicMode === "draw" || appearance.graphicMode === "image") && Boolean(graphicSrc));
 
-  const padX = 24;
-  const padY = 20;
-  const leftColW = hasLeftColumn ? Math.round(W * 0.45) : 0;
+  const padX = 20;
+  const padY = 18;
+  const leftColMaxW = hasLeftColumn ? Math.round(W * 0.44) : 0;
+  let effectiveLeftW = leftColMaxW;
   const gap = hasLeftColumn ? 28 : 0;
 
-  // --- LEFT COLUMN: Formal Display Name, Drawn Signature, or Imported Image ---
+  // Pre-measure left column width in "text" mode so right column sits close & spacious (no awkward dead gap!)
+  let displayLines: string[] = [];
+  let leftFontSize = 78;
   if (appearance.graphicMode === "text") {
     const words = cleanName.split(/\s+/).filter(Boolean);
-    // Split gracefully across 2–3 balanced lines like Adobe Acrobat's default signature style
-    let displayLines: string[] = [];
-    if (words.length <= 1) {
-      displayLines = words;
-    } else if (words.length === 2) {
-      displayLines = words;
-    } else if (words.length === 3) {
+    if (words.length <= 3) {
       displayLines = words;
     } else {
       const mid = Math.ceil(words.length / 2);
@@ -285,23 +280,34 @@ async function buildCorporateSignaturePng(
       ].filter(Boolean);
     }
 
-    let fontSize = displayLines.length <= 2 ? 78 : 66;
-    ctx.fillStyle = "#111827";
-    while (fontSize > 32) {
-      ctx.font = `400 ${fontSize}px 'Segoe UI', Arial, sans-serif`;
+    leftFontSize = displayLines.length <= 2 ? 80 : 68;
+    while (leftFontSize > 32) {
+      ctx.font = `400 ${leftFontSize}px 'Segoe UI', Arial, sans-serif`;
       const widest = Math.max(...displayLines.map((l) => ctx.measureText(l).width), 1);
-      const totalH = displayLines.length * (fontSize * 1.14);
-      if (widest <= leftColW - padX && totalH <= H - padY * 2) break;
-      fontSize -= 3;
+      const totalH = displayLines.length * (leftFontSize * 1.14);
+      if (widest <= leftColMaxW - 8 && totalH <= H - padY * 2) break;
+      leftFontSize -= 3;
     }
+    ctx.font = `400 ${leftFontSize}px 'Segoe UI', Arial, sans-serif`;
+    const actualWidest = Math.max(...displayLines.map((l) => ctx.measureText(l).width), 1);
+    effectiveLeftW = Math.min(leftColMaxW, Math.max(200, Math.ceil(actualWidest) + 12));
+  }
 
-    const lineH = fontSize * 1.14;
+  if (appearance.showLogo) {
+    const wmCenter = hasLeftColumn ? padX + effectiveLeftW + gap * 0.5 : W * 0.5;
+    drawCorporateWatermark(ctx, wmCenter, H);
+  }
+
+  // --- LEFT COLUMN: Formal Display Name, Drawn Signature, or Imported Image ---
+  if (appearance.graphicMode === "text") {
+    const lineH = leftFontSize * 1.14;
     const blockH = displayLines.length * lineH;
-    let y = (H - blockH) / 2 + fontSize * 0.84;
+    let y = (H - blockH) / 2 + leftFontSize * 0.84;
     ctx.textAlign = "left";
     ctx.fillStyle = "#111827";
+    ctx.font = `400 ${leftFontSize}px 'Segoe UI', Arial, sans-serif`;
     for (const line of displayLines) {
-      ctx.fillText(line, padX, y, leftColW - padX);
+      ctx.fillText(line, padX, y, effectiveLeftW);
       y += lineH;
     }
   } else if (graphicSrc) {
@@ -312,7 +318,7 @@ async function buildCorporateSignaturePng(
         i.onerror = reject;
         i.src = graphicSrc;
       });
-      const boxW = leftColW - padX * 1.5;
+      const boxW = effectiveLeftW - padX * 0.5;
       const boxH = H - padY * 2;
       const scale = Math.min(boxW / Math.max(1, img.width), boxH / Math.max(1, img.height));
       const dw = img.width * scale;
@@ -324,7 +330,7 @@ async function buildCorporateSignaturePng(
   }
 
   // --- RIGHT COLUMN: Structured Formal Corporate Metadata ---
-  const rightX = padX + leftColW + gap;
+  const rightX = padX + effectiveLeftW + gap;
   const rightW = W - rightX - padX;
   const entries: string[] = [];
 
@@ -536,6 +542,7 @@ export const VisualSignPdfWorkspace: React.FC<VisualSignPdfWorkspaceProps> = ({
   const [certLoading, setCertLoading] = useState(false);
   const [certReason, setCertReason] = useState("Documento assinado eletronicamente");
   const [certLocation, setCertLocation] = useState("Brasil");
+  const [lockDocument, setLockDocument] = useState(false);
   const [certSourceTab, setCertSourceTab] = useState<"machine" | "pfx">("machine");
   const [machineCerts, setMachineCerts] = useState<CertificateInfo[]>([]);
   const [loadingMachineCerts, setLoadingMachineCerts] = useState(false);
@@ -602,8 +609,8 @@ export const VisualSignPdfWorkspace: React.FC<VisualSignPdfWorkspaceProps> = ({
     const actualPtW = wNorm * pw;
     const actualPtH = actualPtW * (CERT_FIXED_PT_H / CERT_FIXED_PT_W);
     const hNorm = Math.min(0.28, Math.max(0.055, actualPtH / ph));
-    const marginX = Math.min(0.05, CERT_AUTO_MARGIN_PT / pw);
-    const marginY = Math.min(0.06, CERT_AUTO_MARGIN_PT / ph);
+    const marginX = Math.min(0.08, CERT_AUTO_MARGIN_RIGHT_PT / pw);
+    const marginY = Math.min(0.1, CERT_AUTO_MARGIN_BOTTOM_PT / ph);
     const autoX = Math.max(0.02, 1 - wNorm - marginX);
     const autoY = Math.max(0.02, 1 - hNorm - marginY);
     return { wNorm, hNorm, autoX, autoY };
@@ -1278,6 +1285,7 @@ export const VisualSignPdfWorkspace: React.FC<VisualSignPdfWorkspaceProps> = ({
         certThumbprint: isMachineCert ? certInfo?.thumbprint ?? null : null,
         reason: certInfo ? certReason : null,
         location: certInfo ? certLocation : null,
+        lockDocument: certInfo ? lockDocument : false,
         outputPath: null,
       });
       setJob(res);
@@ -2048,8 +2056,30 @@ export const VisualSignPdfWorkspace: React.FC<VisualSignPdfWorkspaceProps> = ({
                 </div>
               )}
 
-              {/* Final Action Button */}
-              <div className="pt-2 border-t border-subtle flex flex-col gap-2">
+              {/* Final Action Button + Optional Adobe-Style Document Lock */}
+              <div className="pt-2 border-t border-subtle flex flex-col gap-2.5">
+                {certInfo && (
+                  <label
+                    className="flex items-start gap-2.5 text-[11px] text-sub cursor-pointer select-none"
+                    title="Grava bloqueio DocMDP/FieldMDP impedindo novas edições ou assinaturas (use apenas no último signatário)"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={lockDocument}
+                      onChange={(e) => setLockDocument(e.target.checked)}
+                      className="mt-0.5 shrink-0"
+                    />
+                    <span className="leading-snug">
+                      <strong className="text-main font-medium block">
+                        Bloquear o documento após assinar
+                      </strong>
+                      <span className="text-[10px] text-muted">
+                        Impede novas alterações ou assinaturas (ideal para o último signatário)
+                      </span>
+                    </span>
+                  </label>
+                )}
+
                 <button
                   type="button"
                   disabled={busy || (placements.length === 0 && !certInfo)}
