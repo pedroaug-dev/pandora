@@ -34,6 +34,8 @@ interface JobResultBannerProps {
   backLabel?: string;
   /** When true, keeps the file staged until the user explicitly clicks "Baixar arquivo" (hides "Abrir pasta" until saved). */
   stagedDownloadOnly?: boolean;
+  /** Optional extra action buttons rendered right beside "Baixar arquivo" (e.g. "+ Adicionar outra assinatura"). */
+  extraActions?: React.ReactNode;
 }
 
 export const JobResultBanner: React.FC<JobResultBannerProps> = ({
@@ -43,6 +45,7 @@ export const JobResultBanner: React.FC<JobResultBannerProps> = ({
   showPreview = true,
   backLabel = "Voltar",
   stagedDownloadOnly = true,
+  extraActions,
 }) => {
   const { pushToast } = useToasts();
   const [selectedIdx, setSelectedIdx] = useState(0);
@@ -177,6 +180,7 @@ export const JobResultBanner: React.FC<JobResultBannerProps> = ({
               <Download className="w-3.5 h-3.5" />
               Baixar arquivo
             </button>
+            {extraActions}
             {(!stagedDownloadOnly || downloadedPath) && (
               <button
                 type="button"
