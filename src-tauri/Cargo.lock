@@ -3026,7 +3026,7 @@ dependencies = [
 
 [[package]]
 name = "pandora"
-version = "1.4.4"
+version = "1.5.0"
 dependencies = [
  "base64 0.22.1",
  "blake3",
