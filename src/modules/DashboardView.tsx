@@ -2,13 +2,9 @@ import React, { useMemo, useState } from "react";
 import {
   ArrowRight,
   Clock,
-  Cpu,
   FolderOpen,
-  HardDrive,
   Search,
   Trash2,
-  TrendingDown,
-  Usb,
 } from "lucide-react";
 import type { FileEntryInfo, JobTelemetry, NavSection, SystemOverview } from "@/types/pandora";
 import { api, formatBytes, formatDuration } from "@/services/tauriApi";
@@ -91,90 +87,40 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   };
 
   return (
-    <div className="space-y-6">
-      {/* Executive Pandora Horizon Hero Header */}
-      <div className="hero-surface rounded-2xl p-5 space-y-4">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div className="flex items-center gap-3.5">
-            <img
-              src="/pandora-logo.svg"
-              alt="Pandora"
-              className="w-12 h-12 rounded-2xl shadow-sm shrink-0 dark:hidden"
-            />
-            <img
-              src="/pandora-logo-dark.svg"
-              alt="Pandora"
-              className="w-12 h-12 rounded-2xl shadow-sm shrink-0 hidden dark:block"
-            />
-            <div>
-              <h1 className="text-xl font-bold text-main tracking-tight">
-                Todas as ferramentas que você precisa, em um só lugar
-              </h1>
-              <p className="text-xs text-sub mt-0.5">
-                PDF completo, compactação inteligente, imagens, mídia e utilitários — 100% offline e portátil.
-              </p>
-            </div>
-          </div>
+    <div className="space-y-5">
+      {/* Minimalist Executive Header */}
+      <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-subtle">
+        <div className="flex items-baseline gap-3">
+          <h1 className="text-lg font-semibold text-main tracking-tight">
+            Início
+          </h1>
+          {overview && (
+            <span className="text-[11px] text-muted tabular-nums">
+              {overview.cpu_cores} núcleos • {Math.round(overview.total_memory_mb / 1024)} GB RAM
+            </span>
+          )}
+        </div>
 
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={onOpenPalette}
-              className="btn-secondary inline-flex items-center gap-2 px-3 py-2 rounded-xl text-xs cursor-pointer"
-            >
-              <Search className="w-3.5 h-3.5 text-[var(--accent-icon)]" />
-              Buscar
-              <kbd className="px-1.5 py-0.5 rounded surface-subtle text-[10px] font-mono text-muted">
-                Ctrl K
-              </kbd>
-            </button>
-            <button
-              type="button"
-              onClick={() => onNavigate("pdf")}
-              className="btn-secondary inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs cursor-pointer"
-            >
-              31 ferramentas PDF
-              <ArrowRight className="w-3.5 h-3.5 text-[var(--accent-icon)]" />
-            </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={onOpenPalette}
+            className="btn-secondary inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs cursor-pointer"
+          >
+            <Search className="w-3.5 h-3.5 text-muted" />
+            <span>Buscar</span>
+            <kbd className="px-1.5 py-0.5 rounded surface-subtle text-[10px] font-mono text-muted">
+              Ctrl K
+            </kbd>
+          </button>
+          {overview?.update_available_for_pc && (
             <button
               type="button"
               onClick={() => onNavigate("portable")}
-              className="btn-primary inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs cursor-pointer"
+              className="btn-primary inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs cursor-pointer"
             >
-              <Usb className="w-3.5 h-3.5" />
-              {overview?.runtime_mode === "installed_local"
-                ? "Copiar para Pendrive"
-                : overview?.update_available_for_pc
-                ? "Atualizar neste PC"
-                : "Instalar neste PC"}
+              Atualizar no PC
             </button>
-          </div>
-        </div>
-
-        {/* Inline System Status Strip */}
-        <div className="flex flex-wrap items-center gap-2.5 pt-3 border-t border-subtle text-xs text-sub">
-          <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg surface-card tabular-nums">
-            <TrendingDown className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-            <span>Economizado:</span>
-            <strong className="text-main">{formatBytes(overview?.total_bytes_saved ?? 0)}</strong>
-          </div>
-          <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg surface-card">
-            <HardDrive className="w-3.5 h-3.5 text-[var(--accent-icon)]" />
-            <strong className="text-main">
-              {overview?.runtime_mode === "portable_usb"
-                ? `Pendrive (${overview.drive_letter})`
-                : overview?.runtime_mode === "installed_local"
-                ? "Instalado no PC"
-                : `Portátil (${overview?.drive_letter ?? "Local"})`}
-            </strong>
-          </div>
-          {overview && (
-            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg surface-card tabular-nums">
-              <Cpu className="w-3.5 h-3.5 text-[var(--accent-icon)]" />
-              <span>
-                {overview.cpu_cores} núcleos • {Math.round(overview.total_memory_mb / 1024)} GB RAM
-              </span>
-            </div>
           )}
         </div>
       </div>
