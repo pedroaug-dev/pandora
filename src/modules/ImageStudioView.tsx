@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Image as ImageIcon, Loader2, SlidersHorizontal } from "lucide-react";
 import type { FileEntryInfo, ImageProcessOptions, JobTelemetry } from "@/types/pandora";
-import { api, extractErrorMessage, pickFiles } from "@/services/tauriApi";
+import { api, extractErrorMessage } from "@/services/tauriApi";
 import { useToasts } from "@/context/ToastContext";
 import { DropZoneCard } from "@/components/DropZoneCard";
 import { JobResultBanner } from "@/components/JobResultBanner";
@@ -269,28 +269,6 @@ export const ImageStudioView: React.FC<ImageStudioViewProps> = ({
             <option value={180}>180°</option>
             <option value={270}>90° anti-horário</option>
           </select>
-        </div>
-
-        <div>
-          <label className="text-[11px] text-muted block mb-1">Pasta de saída</label>
-          <div className="flex gap-1.5">
-            <input
-              type="text"
-              readOnly
-              value={opts.output_dir ?? "Mesma pasta"}
-              className="field-input flex-1 px-3 py-2 truncate"
-            />
-            <button
-              type="button"
-              onClick={async () => {
-                const d = await pickFiles({ directory: true, multiple: false, title: "Pasta de saída" });
-                if (d[0]) setOpts({ ...opts, output_dir: d[0] });
-              }}
-              className="btn-secondary px-3 py-2 rounded-lg text-xs cursor-pointer"
-            >
-              Alterar
-            </button>
-          </div>
         </div>
 
         <div className="md:col-span-3 flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-subtle">

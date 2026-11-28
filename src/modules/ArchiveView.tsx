@@ -6,7 +6,6 @@ import {
   extractErrorMessage,
   formatBytes,
   pickFiles,
-  pickSaveFile,
 } from "@/services/tauriApi";
 import { useToasts } from "@/context/ToastContext";
 import { DropZoneCard } from "@/components/DropZoneCard";
@@ -63,13 +62,6 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
   }, [initialFiles, initialTab, onConsumeInitialFiles]);
 
   const handleCreate = async () => {
-    const out = await pickSaveFile({
-      title: "Salvar arquivo compactado",
-      defaultPath: `arquivo.${format}`,
-      filters: [{ name: format.toUpperCase(), extensions: [format === "tar.gz" ? "gz" : format] }],
-    });
-    if (!out) return;
-
     setBusy(true);
     setError(null);
     setJob(null);
@@ -84,7 +76,7 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
           semantic_optimize: semanticOptimize,
           semantic_jpeg_quality: semanticQuality,
           split_volume_mb: splitMb.trim() ? parseFloat(splitMb) || null : null,
-          output_path: out,
+          output_path: "",
         }
       );
       setJob(res);
@@ -166,7 +158,12 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
         />
       )}
 
-      <JobResultBanner job={job} error={error} onDismiss={() => { setJob(null); setError(null); }} />
+      <JobResultBanner
+        job={job}
+        error={error}
+        stagedDownloadOnly={tab !== "extract"}
+        onDismiss={() => { setJob(null); setError(null); }}
+      />
 
       {!job && (tab === "create" ? (
         <DropZoneCard

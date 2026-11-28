@@ -44,8 +44,6 @@ import {
   api,
   extractErrorMessage,
   formatBytes,
-  pickFiles,
-  pickSaveFile,
 } from "@/services/tauriApi";
 import {
   FEATURED_PDF_ORDER,
@@ -176,16 +174,6 @@ async function renderPdfPagesOffline(
   }
 
   return results;
-}
-
-function siblingPdfPath(firstFilePath: string, suffix: string): string {
-  const normalized = firstFilePath.replace(/\//g, "\\");
-  const lastSlash = normalized.lastIndexOf("\\");
-  const dir = lastSlash >= 0 ? normalized.slice(0, lastSlash) : "";
-  const fileName = lastSlash >= 0 ? normalized.slice(lastSlash + 1) : normalized;
-  const dot = fileName.lastIndexOf(".");
-  const stem = dot > 0 ? fileName.slice(0, dot) : fileName;
-  return dir ? `${dir}\\${stem}${suffix}.pdf` : `${stem}${suffix}.pdf`;
 }
 
 export const PdfStudioView: React.FC<PdfStudioViewProps> = ({
@@ -693,7 +681,6 @@ export const PdfStudioView: React.FC<PdfStudioViewProps> = ({
       <JobResultBanner
         job={job}
         error={error}
-        stagedDownloadOnly={tool === "merge"}
         onDismiss={() => {
           setJob(null);
           setError(null);
@@ -1321,10 +1308,7 @@ export const PdfStudioView: React.FC<PdfStudioViewProps> = ({
                         margin_mm: parseFloat(marginMm) || 0,
                         jpeg_quality: imgQuality,
                         scan_enhance: scanEnhance,
-                        output_path: siblingPdfPath(
-                          imgToPdfFiles[0].path,
-                          tool === "scan_pdf" ? "_digitalizado" : "_pdf"
-                        ),
+                        output_path: "",
                       }
                     )
                   )
@@ -1498,19 +1482,7 @@ export const PdfStudioView: React.FC<PdfStudioViewProps> = ({
               <button
                 type="button"
                 disabled={busy || convertPdfFile.length === 0}
-                onClick={async () => {
-                  try {
-                    const dirs = await pickFiles({
-                      directory: true,
-                      multiple: false,
-                      title: "Pasta para extrair imagens embutidas",
-                    });
-                    if (!dirs[0]) return;
-                    await runAction(() => api.pdfExtractImages(convertPdfFile[0].path, dirs[0]));
-                  } catch (e) {
-                    setError(extractErrorMessage(e));
-                  }
-                }}
+                onClick={() => runAction(() => api.pdfExtractImages(convertPdfFile[0].path, null))}
                 className="btn-secondary inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs cursor-pointer"
               >
                 Extrair imagens embutidas
@@ -1535,7 +1507,7 @@ export const PdfStudioView: React.FC<PdfStudioViewProps> = ({
                         }),
                     });
                     setProgress({
-                      label: "Salvando imagens no disco...",
+                      label: "Preparando imagens para prévia...",
                       current: pages.length,
                       total: pages.length,
                     });

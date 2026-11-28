@@ -41,7 +41,7 @@ export const JobResultBanner: React.FC<JobResultBannerProps> = ({
   onDismiss,
   showPreview = true,
   backLabel = "Voltar",
-  stagedDownloadOnly = false,
+  stagedDownloadOnly = true,
 }) => {
   const { pushToast } = useToasts();
   const [selectedIdx, setSelectedIdx] = useState(0);
@@ -125,6 +125,7 @@ export const JobResultBanner: React.FC<JobResultBannerProps> = ({
         const name = src.split(/[\\/]/).pop() ?? "arquivo";
         await api.copyFileTo(src, `${targetDir}\\${name}`);
       }
+      setDownloadedPath(targetDir);
       pushToast({
         kind: "success",
         title: `${outputs.length} arquivo(s) baixado(s)`,
