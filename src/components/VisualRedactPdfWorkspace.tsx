@@ -289,17 +289,19 @@ export const VisualRedactPdfWorkspace: React.FC<VisualRedactPdfWorkspaceProps> =
         }}
       />
 
-      <DropZoneCard
-        title="Selecionar PDF para ocultar dados sensíveis (LGPD)"
-        subtitle="Arraste sobre CPFs, endereços, telefones ou valores para aplicar tarja preta sólida"
-        files={files}
-        onChange={onChangeFiles}
-        multiple={false}
-        showPreview={false}
-        filters={[{ name: "PDF", extensions: ["pdf"] }]}
-      />
+      {!job && (
+        <>
+          <DropZoneCard
+            title="Selecionar PDF para ocultar dados sensíveis (LGPD)"
+            subtitle="Arraste sobre CPFs, endereços, telefones ou valores para aplicar tarja preta sólida"
+            files={files}
+            onChange={onChangeFiles}
+            multiple={false}
+            showPreview={false}
+            filters={[{ name: "PDF", extensions: ["pdf"] }]}
+          />
 
-      {activeFile && (
+          {activeFile && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
           <div className="lg:col-span-8 surface-card rounded-2xl overflow-hidden">
             <div className="px-4 py-2.5 border-b border-subtle surface-subtle flex flex-wrap items-center justify-between gap-2">
@@ -566,6 +568,8 @@ export const VisualRedactPdfWorkspace: React.FC<VisualRedactPdfWorkspaceProps> =
             </div>
           </div>
         </div>
+          )}
+        </>
       )}
     </div>
   );

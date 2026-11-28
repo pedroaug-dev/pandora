@@ -693,13 +693,38 @@ export const PdfStudioView: React.FC<PdfStudioViewProps> = ({
       <JobResultBanner
         job={job}
         error={error}
-        backLabel={tool === "merge" && job ? "Voltar" : undefined}
         stagedDownloadOnly={tool === "merge"}
         onDismiss={() => {
           setJob(null);
           setError(null);
         }}
       />
+
+      {tool === "ocr_pdf" && job && ocrText && (
+        <div className="surface-card rounded-xl p-4 space-y-2">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold text-main">Texto reconhecido</span>
+            <button
+              type="button"
+              onClick={() => {
+                navigator.clipboard?.writeText(ocrText);
+                setCopiedOcr(true);
+                setTimeout(() => setCopiedOcr(false), 1800);
+              }}
+              className="btn-secondary inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs cursor-pointer"
+            >
+              {copiedOcr ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+              {copiedOcr ? "Copiado" : "Copiar texto"}
+            </button>
+          </div>
+          <textarea
+            readOnly
+            value={ocrText}
+            rows={8}
+            className="field-input w-full p-3 text-xs font-mono"
+          />
+        </div>
+      )}
 
       {/* ==================== UNIFIED INVITING iLovePDF CARD GRID ==================== */}
       {tool === "hub" && (
@@ -745,8 +770,10 @@ export const PdfStudioView: React.FC<PdfStudioViewProps> = ({
         </div>
       )}
 
+      {!job && (
+        <>
       {/* ==================== 1. JUNTAR PDF ==================== */}
-      {tool === "merge" && !job && (
+      {tool === "merge" && (
         <div className="space-y-4">
           <DropZoneCard
             title="Arquivos PDF para juntar"
@@ -2199,6 +2226,8 @@ export const PdfStudioView: React.FC<PdfStudioViewProps> = ({
             />
           </div>
         </div>
+      )}
+        </>
       )}
     </div>
   );

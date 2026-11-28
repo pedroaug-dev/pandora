@@ -158,7 +158,7 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
 
       <JobResultBanner job={job} error={error} onDismiss={() => { setJob(null); setError(null); }} />
 
-      {tab === "create" ? (
+      {!job && (tab === "create" ? (
         <DropZoneCard
           title="Arquivos ou pastas"
           files={files}
@@ -336,7 +336,7 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
             </div>
           )}
         </DropZoneCard>
-      )}
+      ))}
     </div>
   );
 };
