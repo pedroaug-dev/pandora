@@ -176,6 +176,117 @@ input, textarea, pre, code, .selectable {
   cursor: not-allowed;
 }
 
+/* Custom Sun Fox gradient switch-style checkboxes (replaces default browser V check) */
+input[type="checkbox"] {
+  appearance: none;
+  -webkit-appearance: none;
+  box-sizing: border-box;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  width: 34px;
+  height: 20px;
+  margin: 0;
+  border-radius: 9999px;
+  background-color: var(--bg-subtle);
+  border: 1.5px solid var(--border-strong);
+  box-shadow: inset 0 1px 2px rgba(16, 18, 24, 0.08);
+  cursor: pointer;
+  vertical-align: middle;
+  transition:
+    background 180ms ease,
+    border-color 180ms ease,
+    box-shadow 180ms ease,
+    filter 140ms ease;
+}
+
+input[type="checkbox"]::before {
+  content: "";
+  box-sizing: border-box;
+  position: absolute;
+  top: 50%;
+  left: 1.5px;
+  width: 14px;
+  height: 14px;
+  border-radius: 9999px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-strong);
+  box-shadow: 0 1px 3px rgba(16, 18, 24, 0.18);
+  transform: translate(0, -50%);
+  transition:
+    transform 190ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 160ms ease,
+    border-color 160ms ease,
+    box-shadow 160ms ease;
+}
+
+input[type="checkbox"]:hover:not(:disabled) {
+  border-color: #f97316;
+}
+
+input[type="checkbox"]:focus-visible {
+  outline: none;
+  border-color: #f97316;
+  box-shadow: 0 0 0 3px rgba(249, 115, 22, 0.22);
+}
+
+input[type="checkbox"]:checked {
+  background: linear-gradient(135deg, #ffb830 0%, #ff7a18 58%, #e6481e 100%);
+  border-color: transparent;
+  box-shadow:
+    0 2px 6px rgba(230, 72, 30, 0.32),
+    inset 0 1px 0 rgba(255, 255, 255, 0.28);
+}
+
+input[type="checkbox"]:checked:hover:not(:disabled) {
+  filter: brightness(1.06);
+}
+
+input[type="checkbox"]:checked::before {
+  background: #ffffff;
+  border-color: transparent;
+  box-shadow: 0 1px 3px rgba(120, 32, 8, 0.3);
+  transform: translate(14px, -50%);
+}
+
+/* Crimson gradient variant for destructive selection checkboxes (e.g. duplicate deletion) */
+input[type="checkbox"].accent-red-600:hover:not(:disabled) {
+  border-color: #ef4444;
+}
+
+input[type="checkbox"].accent-red-600:focus-visible {
+  border-color: #ef4444;
+  box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.22);
+}
+
+input[type="checkbox"].accent-red-600:checked {
+  background: linear-gradient(135deg, #fb7185 0%, #ef4444 55%, #dc2626 100%);
+  border-color: transparent;
+  box-shadow:
+    0 2px 6px rgba(220, 38, 38, 0.32),
+    inset 0 1px 0 rgba(255, 255, 255, 0.25);
+}
+
+html.dark input[type="checkbox"] {
+  background-color: var(--bg-input);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.45);
+}
+
+html.dark input[type="checkbox"]::before {
+  background: #d4d6df;
+  border-color: transparent;
+}
+
+html.dark input[type="checkbox"]:checked::before {
+  background: #ffffff;
+}
+
+input[type="checkbox"]:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 .btn-primary {
   background: linear-gradient(135deg, #ffb830 0%, #ff7a18 58%, #e6481e 100%);
   color: #ffffff;
