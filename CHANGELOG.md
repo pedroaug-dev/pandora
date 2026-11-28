@@ -2,6 +2,14 @@
 
 Todas as mudanças relevantes do **Pandora** são documentadas neste arquivo seguindo o formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
+## [1.4.4] - 2026-11-28
+
+### Changed
+- **Alça de redimensionamento em semicírculo (`VisualEditPdfWorkspace`):**
+  - Substituído o quadrado laranja no canto inferior direito das caixas selecionadas no **Editar PDF** por um **semicírculo** em degradê **Sun Fox** inclinado acompanhando o canto da caixa, com área de clique confortável e leve destaque no hover.
+
+---
+
 ## [1.4.3] - 2026-11-28
 
 ### Fixed
