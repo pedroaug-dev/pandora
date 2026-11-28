@@ -3,6 +3,72 @@ use std::path::{Path, PathBuf};
 use crate::domain::error::{PandoraError, PandoraResult};
 use crate::platform::windows::runtime::hidden_command;
 
+#[cfg(windows)]
+struct ScopedWordPdfWarningGuard {
+    restores: Vec<(String, Option<u32>)>,
+}
+
+#[cfg(windows)]
+impl ScopedWordPdfWarningGuard {
+    /// Temporarily sets `DisableConvertPdfWarning = 1` under `HKCU\Software\Microsoft\Office\<ver>\Word\Options`
+    /// so MS Word opens and converts PDFs completely silently without showing the interactive
+    /// "Agora o Word converterá o PDF..." dialog, restoring the user's original preference on drop.
+    fn acquire() -> Self {
+        use winreg::enums::{HKEY_CURRENT_USER, KEY_READ, KEY_WRITE};
+        use winreg::RegKey;
+
+        let mut restores = Vec::new();
+        let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+        let mut versions: Vec<String> = Vec::new();
+        if let Ok(office_key) = hkcu.open_subkey_with_flags(r"Software\Microsoft\Office", KEY_READ) {
+            for name in office_key.enum_keys().flatten() {
+                if name.chars().next().is_some_and(|c| c.is_ascii_digit()) && name.contains('.') {
+                    versions.push(name);
+                }
+            }
+        }
+        if versions.is_empty() {
+            versions.push("16.0".to_string());
+        }
+
+        for ver in versions {
+            let subkey_path = format!(r"Software\Microsoft\Office\{}\Word\Options", ver);
+            if let Ok((key, _)) = hkcu.create_subkey(&subkey_path) {
+                let prev: Option<u32> = key.get_value("DisableConvertPdfWarning").ok();
+                if prev != Some(1) {
+                    if let Ok(wkey) = hkcu.open_subkey_with_flags(&subkey_path, KEY_WRITE) {
+                        if wkey.set_value("DisableConvertPdfWarning", &1u32).is_ok() {
+                            restores.push((subkey_path, prev));
+                        }
+                    }
+                }
+            }
+        }
+        Self { restores }
+    }
+}
+
+#[cfg(windows)]
+impl Drop for ScopedWordPdfWarningGuard {
+    fn drop(&mut self) {
+        use winreg::enums::{HKEY_CURRENT_USER, KEY_WRITE};
+        use winreg::RegKey;
+        let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+        for (subkey_path, prev) in &self.restores {
+            if let Ok(key) = hkcu.open_subkey_with_flags(subkey_path, KEY_WRITE) {
+                match prev {
+                    Some(v) => {
+                        let _ = key.set_value("DisableConvertPdfWarning", v);
+                    }
+                    None => {
+                        let _ = key.delete_value("DisableConvertPdfWarning");
+                    }
+                }
+            }
+        }
+    }
+}
+
 pub fn detect_ms_office_apps() -> Vec<String> {
     #[cfg(windows)]
     {
@@ -130,13 +196,19 @@ pub fn convert_office_to_pdf(
 $ErrorActionPreference = 'Stop'
 $app = New-Object -ComObject Word.Application
 $app.Visible = $false
+$app.ScreenUpdating = $false
 $app.DisplayAlerts = 0
+$app.AutomationSecurity = 3
+try {{ $app.Options.ConfirmConversions = $false }} catch {{}}
+$doc = $null
 try {{
-    $doc = $app.Documents.Open('{in_p}', $false, $true)
+    $doc = $app.Documents.Open('{in_p}', $false, $true, $false)
     $doc.ExportAsFixedFormat('{out_p}', 17)
     $doc.Close($false)
 }} finally {{
+    if ($doc -ne $null) {{ [void][System.Runtime.InteropServices.Marshal]::ReleaseComObject($doc) }}
     $app.Quit()
+    [void][System.Runtime.InteropServices.Marshal]::ReleaseComObject($app)
 }}
 "#,
             in_p = in_esc,
@@ -147,13 +219,19 @@ try {{
 $ErrorActionPreference = 'Stop'
 $app = New-Object -ComObject Excel.Application
 $app.Visible = $false
+$app.ScreenUpdating = $false
 $app.DisplayAlerts = $false
+$app.AskToUpdateLinks = $false
+$app.AutomationSecurity = 3
+$wb = $null
 try {{
-    $wb = $app.Workbooks.Open('{in_p}', $null, $true)
+    $wb = $app.Workbooks.Open('{in_p}', 0, $true)
     $wb.ExportAsFixedFormat(0, '{out_p}')
     $wb.Close($false)
 }} finally {{
+    if ($wb -ne $null) {{ [void][System.Runtime.InteropServices.Marshal]::ReleaseComObject($wb) }}
     $app.Quit()
+    [void][System.Runtime.InteropServices.Marshal]::ReleaseComObject($app)
 }}
 "#,
             in_p = in_esc,
@@ -163,12 +241,17 @@ try {{
             r#"
 $ErrorActionPreference = 'Stop'
 $app = New-Object -ComObject PowerPoint.Application
+try {{ $app.DisplayAlerts = 1 }} catch {{}}
+try {{ $app.AutomationSecurity = 3 }} catch {{}}
+$pres = $null
 try {{
     $pres = $app.Presentations.Open('{in_p}', -1, 0, 0)
     $pres.SaveAs('{out_p}', 32)
     $pres.Close()
 }} finally {{
+    if ($pres -ne $null) {{ [void][System.Runtime.InteropServices.Marshal]::ReleaseComObject($pres) }}
     $app.Quit()
+    [void][System.Runtime.InteropServices.Marshal]::ReleaseComObject($app)
 }}
 "#,
             in_p = in_esc,
@@ -202,6 +285,10 @@ pub fn try_convert_pdf_to_word_via_com(input_pdf: &Path, output_docx: &Path) -> 
     if !detect_ms_office_apps().iter().any(|a| a == "Word") {
         return Ok(false);
     }
+
+    #[cfg(windows)]
+    let _pdf_warning_guard = ScopedWordPdfWarningGuard::acquire();
+
     let abs_in = std::fs::canonicalize(input_pdf).unwrap_or_else(|_| input_pdf.to_path_buf());
     let in_str = abs_in
         .to_string_lossy()
@@ -215,13 +302,19 @@ pub fn try_convert_pdf_to_word_via_com(input_pdf: &Path, output_docx: &Path) -> 
 $ErrorActionPreference = 'Stop'
 $app = New-Object -ComObject Word.Application
 $app.Visible = $false
+$app.ScreenUpdating = $false
 $app.DisplayAlerts = 0
+$app.AutomationSecurity = 3
+try {{ $app.Options.ConfirmConversions = $false }} catch {{}}
+$doc = $null
 try {{
-    $doc = $app.Documents.Open('{in_p}', $false, $true)
+    $doc = $app.Documents.Open('{in_p}', $false, $true, $false)
     $doc.SaveAs2('{out_p}', 16)
     $doc.Close($false)
 }} finally {{
+    if ($doc -ne $null) {{ [void][System.Runtime.InteropServices.Marshal]::ReleaseComObject($doc) }}
     $app.Quit()
+    [void][System.Runtime.InteropServices.Marshal]::ReleaseComObject($app)
 }}
 "#,
         in_p = in_str,
