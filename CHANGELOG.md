@@ -2,6 +2,15 @@
 
 Todas as mudanças relevantes do **Pandora** são documentadas neste arquivo seguindo o formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
+## [1.5.0] - 2026-11-28
+
+### Added
+- **Percentual de progresso em tempo real durante conversões e processamentos (`BatchProgressBar`):**
+  - A barra de progresso agora exibe sempre um indicador percentual nítido (`0%` → `100%`) em destaque no canto direito — com percentual exato e contador (`atual/total`) em operações por página/lote, e curva suave de avanço com tempo decorrido (`s`) em conversões contínuas no backend (como **PDF → Word**, **Office → PDF**, compressões e mídia).
+  - Estendida a exibição da barra com percentual também para os módulos **Compactar**, **Imagens**, **Vídeo e Áudio**, **Utilitários** e **Automações**.
+
+---
+
 ## [1.4.4] - 2026-11-28
 
 ### Changed
