@@ -2,6 +2,19 @@
 
 Todas as mudanças relevantes do **Pandora** são documentadas neste arquivo seguindo o formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
+## [1.8.0] - 2026-11-28
+
+### Added
+- **Assinatura digital corporativa estilo Adobe Acrobat com fundo transparente e personalização completa (`VisualSignPdfWorkspace`):**
+  - **Posicionamento automático no canto inferior direito:** ao selecionar um certificado digital, a assinatura já é posicionada automaticamente no canto inferior direito da página com tamanho corporativo fixo oficial (`216 × 66 pt`, proporção `3.27:1` — sem nunca distorcer nem ficar gigante), bastando escolher em quais páginas aplicar ou arrastar livremente para ajustar.
+  - **Modo Personalizado com tamanho fixo corporativo:** clicar em qualquer ponto da página ou arrastar a assinatura posiciona exatamente onde desejar mantendo sempre a proporção formal corporativa (igual ao Adobe Acrobat).
+  - **Estrutura 100% transparente em 2 colunas (padrão Adobe):** sem fundo branco nem borda laranja pesada — combina perfeitamente sobre papel timbrado, ofícios, contratos e apresentações.
+  - **Modal "Personalizar a aparência da assinatura":** abas gráficas **Texto | Desenhar | Imagem | Nenhum**, prévia ao vivo sobre fundo transparente, checkboxes **Nome**, **Data**, **Localização**, **Motivo**, **Nome distinto**, **Logotipo** (marca d'água sutil central) e **Etiquetas**, seletor de **Direção do texto** (`Automático` | `Esquerda` | `Direita`), edição de Motivo/Local e persistência automática das preferências do usuário (`localStorage`).
+- **Garantia de visualização imediata na prévia PDF (`pdf_engine.rs` & `AdobePdfScrollViewer.tsx`):**
+  - Adicionado `/Matrix [1 0 0 1 0 0]` explícito no Form XObject `/AP /N` dos widgets `/FT /Sig` e `annotationMode: ENABLE` no `pdf.js`, assegurando renderização nítida da assinatura na prévia antes do download e no Adobe Acrobat.
+
+---
+
 ## [1.7.0] - 2026-11-28
 
 ### Added

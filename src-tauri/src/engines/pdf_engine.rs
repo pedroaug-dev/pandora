@@ -5109,6 +5109,7 @@ fn build_png_appearance_form(
             "Type" => "XObject",
             "Subtype" => "Form",
             "FormType" => 1i64,
+            "Matrix" => Object::Array(vec![1.into(), 0.into(), 0.into(), 1.into(), 0.into(), 0.into()]),
             "BBox" => Object::Array(vec![0.into(), 0.into(), rect_w.into(), rect_h.into()]),
             "Resources" => Object::Dictionary(resources),
             "Length" => content_bytes.len() as i64,
