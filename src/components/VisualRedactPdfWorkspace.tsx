@@ -396,7 +396,7 @@ export const VisualRedactPdfWorkspace: React.FC<VisualRedactPdfWorkspaceProps> =
                           height: `${b.hNorm * 100}%`,
                         }}
                         className={`absolute bg-black ${
-                          selectedBox?.id === b.id ? "ring-2 ring-orange-500" : ""
+                          selectedBox?.id === b.id ? "ring-2 ring-blue-500" : ""
                         }`}
                       >
                         <button
@@ -420,7 +420,7 @@ export const VisualRedactPdfWorkspace: React.FC<VisualRedactPdfWorkspaceProps> =
                           width: `${Math.abs(dragBox.curX - dragBox.startX) * 100}%`,
                           height: `${Math.abs(dragBox.curY - dragBox.startY) * 100}%`,
                         }}
-                        className="absolute bg-black/75 border-2 border-dashed border-orange-500 pointer-events-none"
+                        className="absolute bg-black/75 border-2 border-dashed border-blue-500 pointer-events-none"
                       />
                     )}
                   </div>

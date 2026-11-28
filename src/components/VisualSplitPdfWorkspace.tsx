@@ -513,7 +513,7 @@ export const VisualSplitPdfWorkspace: React.FC<VisualSplitPdfWorkspaceProps> = (
                 onClick={() => setStage("before")}
                 className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs transition cursor-pointer ${
                   stage === "before"
-                    ? "sunfox-gradient text-white font-semibold"
+                    ? "pandora-gradient text-white font-semibold"
                     : "text-sub hover:text-main font-medium"
                 }`}
               >
@@ -531,7 +531,7 @@ export const VisualSplitPdfWorkspace: React.FC<VisualSplitPdfWorkspaceProps> = (
                 }
                 className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs transition cursor-pointer disabled:opacity-40 ${
                   stage === "after"
-                    ? "sunfox-gradient text-white font-semibold"
+                    ? "pandora-gradient text-white font-semibold"
                     : "text-sub hover:text-main font-medium"
                 }`}
               >

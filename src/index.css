@@ -4,62 +4,62 @@
 :root,
 html.light {
   color-scheme: light;
-  --bg-app: #f5f5f7;
+  --bg-app: #f4f7fb;
   --bg-sidebar: #ffffff;
   --bg-card: #ffffff;
   --bg-elevated: #ffffff;
-  --bg-subtle: #f7f7fa;
-  --bg-hover: #efeef2;
+  --bg-subtle: #f1f5fb;
+  --bg-hover: #e7effa;
   --bg-input: #ffffff;
-  --border-subtle: #e4e4e9;
-  --border-strong: #cfcfd8;
-  --text-main: #18181c;
-  --text-sub: #4b4b56;
-  --text-muted: #6b6b78;
-  --accent-soft: #fff4e5;
-  --accent-soft-hover: #ffe8cc;
-  --accent-border: #f5b971;
-  --accent-text: #a64108;
-  --accent-icon: #d95b10;
+  --border-subtle: #dde6f2;
+  --border-strong: #c3d2e6;
+  --text-main: #0b132b;
+  --text-sub: #3d4d6b;
+  --text-muted: #64748b;
+  --accent-soft: #eff6ff;
+  --accent-soft-hover: #dbeafe;
+  --accent-border: #93c5fd;
+  --accent-text: #1d4ed8;
+  --accent-icon: #2563eb;
   --success-bg: #ecfdf5;
   --success-border: #a7f3d0;
   --success-text: #047857;
   --danger-bg: #fef2f2;
   --danger-border: #fecaca;
   --danger-text: #b91c1c;
-  --skeleton-base: #ececf1;
-  --skeleton-highlight: #f7f7fa;
-  --shadow-card: 0 1px 2px rgba(16, 18, 24, 0.04), 0 4px 12px rgba(16, 18, 24, 0.03);
+  --skeleton-base: #e7eef8;
+  --skeleton-highlight: #f4f8fd;
+  --shadow-card: 0 1px 2px rgba(11, 19, 43, 0.04), 0 4px 12px rgba(11, 19, 43, 0.03);
 }
 
 html.dark {
   color-scheme: dark;
-  --bg-app: #0e0e14;
-  --bg-sidebar: #14141c;
-  --bg-card: #1a1a24;
-  --bg-elevated: #21212e;
-  --bg-subtle: #222230;
-  --bg-hover: #2a2a3b;
-  --bg-input: #13131b;
-  --border-subtle: rgba(255, 255, 255, 0.08);
-  --border-strong: rgba(255, 255, 255, 0.16);
-  --text-main: #f3f4f6;
-  --text-sub: #bcc0cc;
-  --text-muted: #9096a6;
-  --accent-soft: rgba(255, 145, 42, 0.15);
-  --accent-soft-hover: rgba(255, 145, 42, 0.24);
-  --accent-border: rgba(255, 160, 64, 0.42);
-  --accent-text: #ffc270;
-  --accent-icon: #ff9d3b;
+  --bg-app: #070c18;
+  --bg-sidebar: #0b1222;
+  --bg-card: #10192d;
+  --bg-elevated: #16223b;
+  --bg-subtle: #141f36;
+  --bg-hover: #1c2b4a;
+  --bg-input: #0a1020;
+  --border-subtle: rgba(148, 163, 184, 0.12);
+  --border-strong: rgba(148, 163, 184, 0.22);
+  --text-main: #f1f5f9;
+  --text-sub: #cbd5e1;
+  --text-muted: #94a3b8;
+  --accent-soft: rgba(56, 189, 248, 0.14);
+  --accent-soft-hover: rgba(56, 189, 248, 0.22);
+  --accent-border: rgba(56, 189, 248, 0.42);
+  --accent-text: #7dd3fc;
+  --accent-icon: #38bdf8;
   --success-bg: rgba(16, 185, 129, 0.14);
   --success-border: rgba(16, 185, 129, 0.36);
   --success-text: #6ee7b7;
   --danger-bg: rgba(239, 68, 68, 0.14);
   --danger-border: rgba(239, 68, 68, 0.36);
   --danger-text: #fca5a5;
-  --skeleton-base: #232331;
-  --skeleton-highlight: #2e2e40;
-  --shadow-card: 0 1px 3px rgba(0, 0, 0, 0.36), 0 4px 14px rgba(0, 0, 0, 0.24);
+  --skeleton-base: #15213a;
+  --skeleton-highlight: #1f3052;
+  --shadow-card: 0 1px 3px rgba(0, 0, 0, 0.42), 0 4px 16px rgba(0, 0, 0, 0.28);
 }
 
 :root {
@@ -107,13 +107,13 @@ input, textarea, pre, code, .selectable {
   background: var(--text-muted);
 }
 
-/* Signature Sun Fox gradient preserved */
-.sunfox-gradient {
-  background: linear-gradient(135deg, #ffb830 0%, #ff7a18 58%, #e6481e 100%);
+/* Signature Pandora Horizon pure-blue gradient */
+.pandora-gradient {
+  background: linear-gradient(135deg, #1d4ed8 0%, #2563eb 52%, #0ea5e9 100%);
 }
 
-.sunfox-text-gradient {
-  background: linear-gradient(135deg, #f59e0b 0%, #ea580c 100%);
+.pandora-text-gradient {
+  background: linear-gradient(135deg, #1d4ed8 0%, #0ea5e9 100%);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
 }
@@ -167,8 +167,8 @@ input, textarea, pre, code, .selectable {
 
 .field-input:focus {
   outline: none;
-  border-color: #f97316;
-  box-shadow: 0 0 0 2px rgba(249, 115, 22, 0.18);
+  border-color: #2563eb;
+  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.2);
 }
 
 .field-input:disabled {
@@ -176,7 +176,7 @@ input, textarea, pre, code, .selectable {
   cursor: not-allowed;
 }
 
-/* Custom Sun Fox gradient switch-style checkboxes (replaces default browser V check) */
+/* Custom Pandora Horizon pure-blue switch-style checkboxes */
 input[type="checkbox"] {
   appearance: none;
   -webkit-appearance: none;
@@ -191,7 +191,7 @@ input[type="checkbox"] {
   border-radius: 9999px;
   background-color: var(--bg-subtle);
   border: 1.5px solid var(--border-strong);
-  box-shadow: inset 0 1px 2px rgba(16, 18, 24, 0.08);
+  box-shadow: inset 0 1px 2px rgba(11, 19, 43, 0.08);
   cursor: pointer;
   vertical-align: middle;
   transition:
@@ -212,7 +212,7 @@ input[type="checkbox"]::before {
   border-radius: 9999px;
   background: var(--bg-card);
   border: 1px solid var(--border-strong);
-  box-shadow: 0 1px 3px rgba(16, 18, 24, 0.18);
+  box-shadow: 0 1px 3px rgba(11, 19, 43, 0.18);
   transform: translate(0, -50%);
   transition:
     transform 190ms cubic-bezier(0.22, 1, 0.36, 1),
@@ -222,31 +222,31 @@ input[type="checkbox"]::before {
 }
 
 input[type="checkbox"]:hover:not(:disabled) {
-  border-color: #f97316;
+  border-color: #2563eb;
 }
 
 input[type="checkbox"]:focus-visible {
   outline: none;
-  border-color: #f97316;
-  box-shadow: 0 0 0 3px rgba(249, 115, 22, 0.22);
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.22);
 }
 
 input[type="checkbox"]:checked {
-  background: linear-gradient(135deg, #ffb830 0%, #ff7a18 58%, #e6481e 100%);
+  background: linear-gradient(135deg, #1d4ed8 0%, #2563eb 52%, #0ea5e9 100%);
   border-color: transparent;
   box-shadow:
-    0 2px 6px rgba(230, 72, 30, 0.32),
+    0 2px 6px rgba(37, 99, 235, 0.34),
     inset 0 1px 0 rgba(255, 255, 255, 0.28);
 }
 
 input[type="checkbox"]:checked:hover:not(:disabled) {
-  filter: brightness(1.06);
+  filter: brightness(1.07);
 }
 
 input[type="checkbox"]:checked::before {
   background: #ffffff;
   border-color: transparent;
-  box-shadow: 0 1px 3px rgba(120, 32, 8, 0.3);
+  box-shadow: 0 1px 3px rgba(15, 35, 95, 0.32);
   transform: translate(14px, -50%);
 }
 
@@ -274,7 +274,7 @@ html.dark input[type="checkbox"] {
 }
 
 html.dark input[type="checkbox"]::before {
-  background: #d4d6df;
+  background: #cbd5e1;
   border-color: transparent;
 }
 
@@ -288,16 +288,16 @@ input[type="checkbox"]:disabled {
 }
 
 .btn-primary {
-  background: linear-gradient(135deg, #ffb830 0%, #ff7a18 58%, #e6481e 100%);
+  background: linear-gradient(135deg, #1d4ed8 0%, #2563eb 52%, #0ea5e9 100%);
   color: #ffffff;
   font-weight: 600;
   border: none;
-  box-shadow: 0 1px 2px rgba(230, 72, 30, 0.28);
+  box-shadow: 0 1px 3px rgba(29, 78, 216, 0.32);
   transition: filter 140ms ease, transform 120ms ease;
 }
 
 .btn-primary:hover:not(:disabled) {
-  filter: brightness(1.06);
+  filter: brightness(1.07);
 }
 
 .btn-primary:disabled {
@@ -336,11 +336,11 @@ input[type="checkbox"]:disabled {
 }
 
 .tab-btn-active {
-  background: linear-gradient(135deg, #ffb830 0%, #ff7a18 58%, #e6481e 100%);
+  background: linear-gradient(135deg, #1d4ed8 0%, #2563eb 52%, #0ea5e9 100%);
   color: #ffffff;
   border: 1px solid transparent;
   font-weight: 600;
-  box-shadow: 0 1px 3px rgba(230, 72, 30, 0.25);
+  box-shadow: 0 1px 3px rgba(29, 78, 216, 0.28);
 }
 
 .option-card {
@@ -378,12 +378,12 @@ input[type="checkbox"]:disabled {
   color: var(--danger-text);
 }
 
-/* Inviting iLovePDF-inspired vertical tool card tuned to Pandora Sun Fox identity */
+/* Executive Pandora Horizon Hero Surface */
 .hero-surface {
   background: linear-gradient(
     180deg,
-    rgba(255, 168, 52, 0.09) 0%,
-    rgba(255, 138, 36, 0.02) 60%,
+    rgba(37, 99, 235, 0.08) 0%,
+    rgba(14, 165, 233, 0.025) 60%,
     transparent 100%
   );
   border: 1px solid var(--border-subtle);
@@ -392,8 +392,8 @@ input[type="checkbox"]:disabled {
 html.dark .hero-surface {
   background: linear-gradient(
     180deg,
-    rgba(255, 148, 42, 0.1) 0%,
-    rgba(255, 122, 24, 0.02) 65%,
+    rgba(56, 189, 248, 0.11) 0%,
+    rgba(37, 99, 235, 0.03) 65%,
     transparent 100%
   );
 }
@@ -401,19 +401,19 @@ html.dark .hero-surface {
 .tool-tile {
   background-color: var(--bg-card);
   border: 1px solid var(--border-subtle);
-  box-shadow: 0 1px 2px rgba(16, 18, 24, 0.04), 0 4px 12px rgba(16, 18, 24, 0.03);
+  box-shadow: 0 1px 2px rgba(11, 19, 43, 0.04), 0 4px 12px rgba(11, 19, 43, 0.03);
   transition: transform 160ms ease, box-shadow 180ms ease, border-color 160ms ease;
 }
 
 .tool-tile:hover {
   transform: translateY(-2px);
-  border-color: #fb923c;
-  box-shadow: 0 6px 20px rgba(234, 88, 12, 0.1), 0 2px 6px rgba(16, 18, 24, 0.05);
+  border-color: #60a5fa;
+  box-shadow: 0 6px 20px rgba(37, 99, 235, 0.12), 0 2px 6px rgba(11, 19, 43, 0.05);
 }
 
 html.dark .tool-tile:hover {
-  border-color: rgba(255, 152, 48, 0.65);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  border-color: rgba(56, 189, 248, 0.65);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.48);
 }
 
 .drop-stage {
@@ -424,16 +424,16 @@ html.dark .tool-tile:hover {
 
 .drop-stage:hover,
 .drop-stage-active {
-  border-color: #f97316;
+  border-color: #2563eb;
   background-color: var(--accent-soft);
-  box-shadow: 0 0 0 4px rgba(249, 115, 22, 0.08);
+  box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.09);
 }
 
-/* Vivid, clean category icon tiles (crisp white icon in both Light and Dark modes) */
+/* Vivid, cohesive corporate category icon tiles (zero orange clutter) */
 .icon-tile-organize {
-  background: linear-gradient(135deg, #ff9f2e 0%, #ea580c 100%);
+  background: linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%);
   color: #ffffff;
-  box-shadow: 0 3px 10px rgba(234, 88, 12, 0.25);
+  box-shadow: 0 3px 10px rgba(29, 78, 216, 0.25);
 }
 
 .icon-tile-optimize {
@@ -443,33 +443,33 @@ html.dark .tool-tile:hover {
 }
 
 .icon-tile-topdf {
-  background: linear-gradient(135deg, #fbbf24 0%, #d97706 100%);
+  background: linear-gradient(135deg, #06b6d4 0%, #0284c7 100%);
   color: #ffffff;
-  box-shadow: 0 3px 10px rgba(217, 119, 6, 0.24);
+  box-shadow: 0 3px 10px rgba(2, 132, 199, 0.24);
 }
 
 .icon-tile-frompdf {
-  background: linear-gradient(135deg, #38bdf8 0%, #0284c7 100%);
+  background: linear-gradient(135deg, #38bdf8 0%, #0369a1 100%);
   color: #ffffff;
-  box-shadow: 0 3px 10px rgba(2, 132, 199, 0.22);
+  box-shadow: 0 3px 10px rgba(3, 105, 161, 0.22);
 }
 
 .icon-tile-edit {
-  background: linear-gradient(135deg, #a78bfa 0%, #7c3aed 100%);
+  background: linear-gradient(135deg, #818cf8 0%, #4f46e5 100%);
   color: #ffffff;
-  box-shadow: 0 3px 10px rgba(124, 58, 237, 0.22);
+  box-shadow: 0 3px 10px rgba(79, 70, 229, 0.22);
 }
 
 .icon-tile-security {
-  background: linear-gradient(135deg, #64748b 0%, #334155 100%);
+  background: linear-gradient(135deg, #475569 0%, #1e293b 100%);
   color: #ffffff;
-  box-shadow: 0 3px 10px rgba(51, 65, 85, 0.22);
+  box-shadow: 0 3px 10px rgba(30, 41, 59, 0.25);
 }
 
-.icon-tile-sunfox {
-  background: linear-gradient(135deg, #ffb830 0%, #ff7a18 58%, #e6481e 100%);
+.icon-tile-brand {
+  background: linear-gradient(135deg, #1d4ed8 0%, #2563eb 52%, #0ea5e9 100%);
   color: #ffffff;
-  box-shadow: 0 3px 10px rgba(230, 72, 30, 0.25);
+  box-shadow: 0 3px 10px rgba(29, 78, 216, 0.28);
 }
 
 .surface-elevated {

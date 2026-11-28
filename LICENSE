@@ -1,21 +1,43 @@
-MIT License
+PROPRIETARY COMMERCIAL SOFTWARE LICENSE — ALL RIGHTS RESERVED
 
-Copyright (c) 2026 Pedro Augusto Guimarães Santos (pedroaug-dev)
+Copyright (c) 2026 Pedro Augusto Guimarães Santos. All Rights Reserved.
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+1. OWNERSHIP & INTELLECTUAL PROPERTY
+This software ("Pandora"), including all source code, compiled binaries,
+libraries, user interface designs, brand assets, icons, logos (including the
+"Pandora" wordmark and the "Pandora Horizon" geometric emblem), documentation,
+and associated media files (collectively, the "Software"), is the exclusive
+proprietary property of Pedro Augusto Guimarães Santos ("Owner") and is
+protected by Brazilian Copyright Law (Lei nº 9.610/1998), Brazilian Software
+Law (Lei nº 9.609/1998), Brazilian Industrial Property Law (Lei nº 9.279/1996),
+and applicable international intellectual property treaties.
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+2. RESTRICTIONS
+No license or right is granted to any third party under this file. Unless
+explicitly authorized in writing by the Owner through a valid commercial
+End-User License Agreement (EULA) or active SaaS subscription agreement, you
+may NOT:
+  (a) Copy, reproduce, modify, adapt, translate, or create derivative works
+      based upon the Software or any part thereof;
+  (b) Distribute, sell, resell, rent, lease, lend, sublicense, publish, or
+      otherwise transfer the Software or access to it to any third party;
+  (c) Reverse engineer, decompile, disassemble, or attempt to derive source
+      code or underlying algorithms from compiled binaries;
+  (d) Remove, alter, or obscure any copyright, trademark, brand, or proprietary
+      notices embedded in the Software, binaries, or documentation;
+  (e) Use the "Pandora" name, the "Pandora Horizon" logo/icon, banners, or
+      visual identity for any product, service, domain, or promotional material.
 
+3. TRADEMARKS & BRAND ASSETS
+All rights to the "Pandora" name and the "Pandora Horizon" logo, icons, and
+visual identity are exclusively reserved by the Owner. See TRADEMARK.md for
+the full Brand & Trademark Policy.
+
+4. DISCLAIMER OF WARRANTY
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+IMPLIED, EXCEPT AS EXPRESSLY PROVIDED IN A SEPARATE SIGNED COMMERCIAL
+AGREEMENT WITH THE OWNER.
+
+5. CONTACT & LICENSING
+For commercial licensing, enterprise deployments, or trademark inquiries,
+contact the Owner: Pedro Augusto Guimarães Santos (pedroaug-dev).

@@ -837,7 +837,7 @@ export const PdfStudioView: React.FC<PdfStudioViewProps> = ({
                   type="checkbox"
                   checked={extractSeparate}
                   onChange={(e) => setExtractSeparate(e.target.checked)}
-                  className="accent-orange-500"
+                  className="accent-blue-600"
                 />
                 Salvar cada página extraída como um arquivo PDF separado
               </label>
@@ -1058,7 +1058,7 @@ export const PdfStudioView: React.FC<PdfStudioViewProps> = ({
                     type="checkbox"
                     checked={compStripMeta}
                     onChange={(e) => setCompStripMeta(e.target.checked)}
-                    className="accent-orange-500"
+                    className="accent-blue-600"
                   />
                   Remover metadados
                 </label>
@@ -1067,7 +1067,7 @@ export const PdfStudioView: React.FC<PdfStudioViewProps> = ({
                     type="checkbox"
                     checked={compPreferGs}
                     onChange={(e) => setCompPreferGs(e.target.checked)}
-                    className="accent-orange-500"
+                    className="accent-blue-600"
                   />
                   Usar Ghostscript (se disponível)
                 </label>
@@ -1276,7 +1276,7 @@ export const PdfStudioView: React.FC<PdfStudioViewProps> = ({
                   max="98"
                   value={imgQuality}
                   onChange={(e) => setImgQuality(Number(e.target.value))}
-                  className="w-full accent-orange-500 mt-1.5"
+                  className="w-full accent-blue-600 mt-1.5"
                 />
               </div>
             </div>
@@ -1287,7 +1287,7 @@ export const PdfStudioView: React.FC<PdfStudioViewProps> = ({
                   type="checkbox"
                   checked={scanEnhance}
                   onChange={(e) => setScanEnhance(e.target.checked)}
-                  className="accent-orange-500"
+                  className="accent-blue-600"
                 />
                 Aplicar filtro de documento escaneado (contraste e fundo branco)
               </label>
@@ -1936,7 +1936,7 @@ export const PdfStudioView: React.FC<PdfStudioViewProps> = ({
                                   )
                                 )
                               }
-                              className="accent-orange-500"
+                              className="accent-blue-600"
                             />
                             Marcado
                           </label>

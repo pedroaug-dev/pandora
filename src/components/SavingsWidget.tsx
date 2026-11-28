@@ -21,7 +21,7 @@ export const SavingsWidget: React.FC<SavingsWidgetProps> = ({ totalSavedBytes, h
 
   const stats = useMemo(() => {
     const buckets: Record<string, { label: string; bytes: number; jobs: number; colorClass: string }> = {
-      pdf: { label: "PDFs", bytes: 0, jobs: 0, colorClass: "bg-orange-500" },
+      pdf: { label: "PDFs", bytes: 0, jobs: 0, colorClass: "bg-blue-600" },
       image: { label: "Imagens", bytes: 0, jobs: 0, colorClass: "bg-amber-500" },
       archive: { label: "Compactação", bytes: 0, jobs: 0, colorClass: "bg-emerald-500" },
       media: { label: "Vídeos e Áudio", bytes: 0, jobs: 0, colorClass: "bg-violet-500" },

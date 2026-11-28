@@ -263,7 +263,7 @@ export const MediaStudioView: React.FC<MediaStudioViewProps> = ({
                   type="checkbox"
                   checked={normalizeAudio}
                   onChange={(e) => setNormalizeAudio(e.target.checked)}
-                  className="accent-orange-500"
+                  className="accent-blue-600"
                 />
                 Normalizar volume
               </label>
@@ -272,7 +272,7 @@ export const MediaStudioView: React.FC<MediaStudioViewProps> = ({
                   type="checkbox"
                   checked={removeSilence}
                   onChange={(e) => setRemoveSilence(e.target.checked)}
-                  className="accent-orange-500"
+                  className="accent-blue-600"
                 />
                 Remover silêncios
               </label>
@@ -281,7 +281,7 @@ export const MediaStudioView: React.FC<MediaStudioViewProps> = ({
                   type="checkbox"
                   checked={stripMeta}
                   onChange={(e) => setStripMeta(e.target.checked)}
-                  className="accent-orange-500"
+                  className="accent-blue-600"
                 />
                 Limpar metadados
               </label>
@@ -428,7 +428,7 @@ export const MediaStudioView: React.FC<MediaStudioViewProps> = ({
               max="25"
               value={gifFps}
               onChange={(e) => setGifFps(parseInt(e.target.value, 10))}
-              className="w-full accent-orange-500 mt-1.5"
+              className="w-full accent-blue-600 mt-1.5"
             />
           </div>
           <div>

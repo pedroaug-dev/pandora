@@ -394,7 +394,7 @@ export const UniversalFilePreview: React.FC<UniversalFilePreviewProps> = ({
             />
           ) : (
             <div className="py-8 flex flex-col items-center gap-2 text-zinc-300 text-xs">
-              <Film className="w-8 h-8 text-orange-400" />
+              <Film className="w-8 h-8 text-sky-400" />
               <span>Prévia de vídeo ({ext.toUpperCase()})</span>
             </div>
           )}

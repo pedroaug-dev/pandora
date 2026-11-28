@@ -139,7 +139,7 @@ const LazyPdfPage: React.FC<LazyPdfPageProps> = ({
         <canvas ref={canvasRef} className="w-full h-auto block" />
         {!renderedKey && (
           <div className="absolute inset-0 flex items-center justify-center bg-zinc-100/90 text-zinc-500 text-xs gap-2">
-            <Loader2 className="w-4 h-4 animate-spin text-orange-500" />
+            <Loader2 className="w-4 h-4 animate-spin text-blue-500" />
             Página {pageNumber}
           </div>
         )}
@@ -437,12 +437,12 @@ export const AdobePdfScrollViewer: React.FC<AdobePdfScrollViewerProps> = ({
                 />
                 {cutAfterPages?.has(pnum) && pnum < numPages && (
                   <div className="flex items-center gap-3 py-1 select-none">
-                    <div className="flex-1 border-t-2 border-dashed border-orange-500/70" />
+                    <div className="flex-1 border-t-2 border-dashed border-blue-500/70" />
                     <span className="pill-accent px-2.5 py-0.5 rounded-full text-[10px] font-semibold inline-flex items-center gap-1">
                       <Scissors className="w-3 h-3" />
                       Corte aqui (após pág. {pnum})
                     </span>
-                    <div className="flex-1 border-t-2 border-dashed border-orange-500/70" />
+                    <div className="flex-1 border-t-2 border-dashed border-blue-500/70" />
                   </div>
                 )}
               </React.Fragment>
