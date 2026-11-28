@@ -2,6 +2,13 @@
 
 Todas as mudanças relevantes do **Pandora** são documentadas neste arquivo seguindo o formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
+## [1.11.2] - 2026-11-28
+
+### Changed
+- **Padronização comercial / SaaS:** placeholders, textos da interface, comentários e testes unitários padronizados com exemplos corporativos neutros para distribuição comercial.
+
+---
+
 ## [1.11.1] - 2026-11-28
 
 ### Changed
