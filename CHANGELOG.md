@@ -2,6 +2,16 @@
 
 Todas as mudanças relevantes do **Pandora** são documentadas neste arquivo seguindo o formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
+## [1.11.4] - 2026-11-28
+
+### Fixed
+- **Girar múltiplos PDFs com aplicação em lote e download separado (`VisualRotatePdfWorkspace` & `JobResultBanner`):**
+  - Corrigido o salvamento em lote no **Girar PDF**, que anteriormente sobrescrevia o resultado e retornava apenas o último arquivo processado. Agora todos os PDFs da fila são rotacionados e retornados juntos no resultado.
+  - Adicionada a opção **"Girar todos os PDFs (N)"** (ativa por padrão quando há múltiplos arquivos), sincronizando rotações em lote inclusive em PDFs ainda não abertos na prévia (ou desmarcando para girar cada PDF separadamente).
+  - Atualizado o banner de resultados (`JobResultBanner`) para exibir cada arquivo gerado em uma linha própria com pré-visualização ao clicar, botão individual **`Baixar`** (download separado para cada PDF), selo **`Baixado`** e botão **`Abrir pasta`** após salvar.
+
+---
+
 ## [1.11.3] - 2026-11-28
 
 ### Changed

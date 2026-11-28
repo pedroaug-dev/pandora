@@ -33,6 +33,40 @@ interface PageVisualState {
   thumbUrl: string;
 }
 
+type RotateScope = "all" | "even" | "odd" | "range";
+
+interface BulkRotateOp {
+  delta: number;
+  scope: RotateScope;
+  rangeExpr: string;
+}
+
+function resolveScopeSet(totalPages: number, scope: RotateScope, rangeExpr: string): Set<number> {
+  if (scope === "all") {
+    const out = new Set<number>();
+    for (let p = 1; p <= totalPages; p++) out.add(p);
+    return out;
+  }
+  if (scope === "even") {
+    const out = new Set<number>();
+    for (let p = 2; p <= totalPages; p += 2) out.add(p);
+    return out;
+  }
+  if (scope === "odd") {
+    const out = new Set<number>();
+    for (let p = 1; p <= totalPages; p += 2) out.add(p);
+    return out;
+  }
+  return parseRangeSet(rangeExpr, totalPages);
+}
+
+function applyBulkOpToList(list: PageVisualState[], op: BulkRotateOp): PageVisualState[] {
+  const targets = resolveScopeSet(list.length, op.scope, op.rangeExpr);
+  return list.map((item) =>
+    targets.has(item.pageNumber) ? { ...item, visualDeg: item.visualDeg + op.delta } : item
+  );
+}
+
 function base64ToUint8Array(b64: string): Uint8Array {
   const bin = atob(b64);
   const bytes = new Uint8Array(bin.length);
@@ -81,11 +115,16 @@ export const VisualRotatePdfWorkspace: React.FC<VisualRotatePdfWorkspaceProps> =
   const [pagesByFile, setPagesByFile] = useState<Record<string, PageVisualState[]>>({});
   const pagesByFileRef = React.useRef<Record<string, PageVisualState[]>>({});
   pagesByFileRef.current = pagesByFile;
+  /** Bulk rotations queued for PDFs in the batch whose thumbnails haven't been opened yet. */
+  const [pendingOpsByFile, setPendingOpsByFile] = useState<Record<string, BulkRotateOp[]>>({});
+  const pendingOpsRef = React.useRef<Record<string, BulkRotateOp[]>>({});
+  pendingOpsRef.current = pendingOpsByFile;
+  const [applyToAllFiles, setApplyToAllFiles] = useState(true);
   const [loadingPreview, setLoadingPreview] = useState(false);
   const [viewMode, setViewMode] = useState<"grid" | "focus">("grid");
   const [focusPage, setFocusPage] = useState(1);
   const [focusInput, setFocusInput] = useState("1");
-  const [scope, setScope] = useState<"all" | "even" | "odd" | "range">("all");
+  const [scope, setScope] = useState<RotateScope>("all");
   const [rangeExpr, setRangeExpr] = useState("");
   const [busy, setBusy] = useState(false);
   const [job, setJob] = useState<JobTelemetry | null>(null);
@@ -144,7 +183,19 @@ export const VisualRotatePdfWorkspace: React.FC<VisualRotatePdfWorkspaceProps> =
         }
         pdf.destroy();
         if (!cancelled) {
-          setPagesByFile((prev) => ({ ...prev, [activeFilePath]: rendered }));
+          const queued = pendingOpsRef.current[activeFilePath] ?? [];
+          const withQueued = queued.reduce(
+            (acc, op) => applyBulkOpToList(acc, op),
+            rendered
+          );
+          setPagesByFile((prev) => ({ ...prev, [activeFilePath]: withQueued }));
+          if (queued.length > 0) {
+            setPendingOpsByFile((prev) => {
+              const next = { ...prev };
+              delete next[activeFilePath];
+              return next;
+            });
+          }
           setFocusPage(1);
           setFocusInput("1");
         }
@@ -174,22 +225,65 @@ export const VisualRotatePdfWorkspace: React.FC<VisualRotatePdfWorkspaceProps> =
 
   const applyDeltaToPages = (delta: number, singlePage?: number) => {
     if (!activeFile) return;
-    setPagesByFile((prev) => {
-      const list = prev[activeFile.path] ?? [];
-      const next = list.map((item) => {
-        const hit = singlePage !== undefined ? item.pageNumber === singlePage : targetPageSet.has(item.pageNumber);
-        return hit ? { ...item, visualDeg: item.visualDeg + delta } : item;
+    if (singlePage !== undefined) {
+      setPagesByFile((prev) => {
+        const list = prev[activeFile.path] ?? [];
+        const next = list.map((item) =>
+          item.pageNumber === singlePage
+            ? { ...item, visualDeg: item.visualDeg + delta }
+            : item
+        );
+        return { ...prev, [activeFile.path]: next };
       });
-      return { ...prev, [activeFile.path]: next };
-    });
+      return;
+    }
+
+    const op: BulkRotateOp = { delta, scope, rangeExpr };
+    if (applyToAllFiles && files.length > 1) {
+      const loadedPaths = new Set(Object.keys(pagesByFileRef.current));
+      setPagesByFile((prev) => {
+        const next = { ...prev };
+        for (const f of files) {
+          if (next[f.path]?.length) {
+            next[f.path] = applyBulkOpToList(next[f.path], op);
+          }
+        }
+        return next;
+      });
+      setPendingOpsByFile((prev) => {
+        const next = { ...prev };
+        for (const f of files) {
+          if (!loadedPaths.has(f.path)) {
+            next[f.path] = [...(next[f.path] ?? []), op];
+          }
+        }
+        return next;
+      });
+    } else {
+      setPagesByFile((prev) => {
+        const list = prev[activeFile.path] ?? [];
+        return { ...prev, [activeFile.path]: applyBulkOpToList(list, op) };
+      });
+    }
   };
 
   const resetActiveRotations = () => {
     if (!activeFile) return;
-    setPagesByFile((prev) => ({
-      ...prev,
-      [activeFile.path]: (prev[activeFile.path] ?? []).map((p) => ({ ...p, visualDeg: 0 })),
-    }));
+    if (applyToAllFiles && files.length > 1) {
+      setPagesByFile((prev) => {
+        const next: Record<string, PageVisualState[]> = {};
+        for (const [k, list] of Object.entries(prev)) {
+          next[k] = list.map((p) => ({ ...p, visualDeg: 0 }));
+        }
+        return next;
+      });
+      setPendingOpsByFile({});
+    } else {
+      setPagesByFile((prev) => ({
+        ...prev,
+        [activeFile.path]: (prev[activeFile.path] ?? []).map((p) => ({ ...p, visualDeg: 0 })),
+      }));
+    }
   };
 
   const modifiedCount = useMemo(
@@ -204,11 +298,11 @@ export const VisualRotatePdfWorkspace: React.FC<VisualRotatePdfWorkspaceProps> =
     setError(null);
     setJob(null);
     try {
-      let lastRes: JobTelemetry | null = null;
+      const results: JobTelemetry[] = [];
       for (const f of files) {
-        const list = pagesByFile[f.path];
+        const list = pagesByFileRef.current[f.path];
         if (list && list.length > 0) {
-          lastRes = await api.pdfOrganize(
+          const res = await api.pdfOrganize(
             f.path,
             list.map((p) => ({
               page_number: p.pageNumber,
@@ -216,15 +310,72 @@ export const VisualRotatePdfWorkspace: React.FC<VisualRotatePdfWorkspaceProps> =
             })),
             null
           );
+          results.push(res);
         } else {
-          // Unopened extra file in batch inherits the dominant rotation from active file
-          const dominant = activePages[0] ? normDeg(activePages[0].visualDeg) : 90;
-          lastRes = await api.pdfRotate([f.path], dominant || 90, null);
+          const queued = pendingOpsRef.current[f.path] ?? [];
+          if (queued.length === 0) {
+            const res = await api.pdfRotate([f.path], 0, null);
+            results.push(res);
+          } else if (queued.every((op) => op.scope === "all")) {
+            const totalDeg = normDeg(queued.reduce((acc, op) => acc + op.delta, 0));
+            const res = await api.pdfRotate([f.path], totalDeg, null);
+            results.push(res);
+          } else {
+            // Exact per-page rotation for unopened PDFs with even/odd/range ops
+            const b64 = await api.readFileBase64(f.path);
+            const pdf = await pdfjsLib.getDocument({ data: base64ToUint8Array(b64) }).promise;
+            let virtualPages: PageVisualState[] = Array.from(
+              { length: pdf.numPages },
+              (_, i) => ({ pageNumber: i + 1, visualDeg: 0, thumbUrl: "" })
+            );
+            pdf.destroy();
+            for (const op of queued) {
+              virtualPages = applyBulkOpToList(virtualPages, op);
+            }
+            const res = await api.pdfOrganize(
+              f.path,
+              virtualPages.map((p) => ({
+                page_number: p.pageNumber,
+                rotate_delta: normDeg(p.visualDeg),
+              })),
+              null
+            );
+            results.push(res);
+          }
         }
       }
-      if (lastRes) {
-        setJob(lastRes);
-        pushJobToast(lastRes);
+
+      if (results.length > 0) {
+        const first = results[0];
+        const totalIn = results.reduce((acc, r) => acc + r.input_bytes, 0);
+        const totalOut = results.reduce((acc, r) => acc + r.output_bytes, 0);
+        const saved = Math.max(0, totalIn - totalOut);
+        const savedPct = totalIn > 0 ? (saved / totalIn) * 100 : 0;
+        const aggregated: JobTelemetry =
+          results.length === 1
+            ? {
+                ...first,
+                title: `PDF rotacionado (${activePages.length} páginas)`,
+              }
+            : {
+                id: first.id,
+                category: first.category,
+                tool: "pdf_rotate",
+                title: `${results.length} PDFs rotacionados`,
+                input_files: results.flatMap((r) => r.input_files),
+                output_files: results.flatMap((r) => r.output_files),
+                input_bytes: totalIn,
+                output_bytes: totalOut,
+                saved_bytes: saved,
+                saved_percent: savedPct,
+                duration_ms: results.reduce((acc, r) => acc + r.duration_ms, 0),
+                timestamp: results[results.length - 1].timestamp,
+                notes: [
+                  `${results.length} PDFs processados e prontos para download individual`,
+                ],
+              };
+        setJob(aggregated);
+        pushJobToast(aggregated);
         onJobDone();
       }
     } catch (e) {
@@ -258,7 +409,10 @@ export const VisualRotatePdfWorkspace: React.FC<VisualRotatePdfWorkspaceProps> =
             files={files}
             onChange={(next) => {
               onChangeFiles(next);
-              if (next.length === 0) setPagesByFile({});
+              if (next.length === 0) {
+                setPagesByFile({});
+                setPendingOpsByFile({});
+              }
             }}
             activeIndex={activeFileIdx}
             onSelectFile={setActiveFileIdx}
@@ -348,7 +502,9 @@ export const VisualRotatePdfWorkspace: React.FC<VisualRotatePdfWorkspaceProps> =
                   ) : (
                     <RotateCw className="w-4 h-4" />
                   )}
-                  Aplicar rotação
+                  {files.length > 1
+                    ? `Aplicar rotação (${files.length} PDFs)`
+                    : "Aplicar rotação"}
                 </button>
               </div>
             </div>
@@ -384,6 +540,17 @@ export const VisualRotatePdfWorkspace: React.FC<VisualRotatePdfWorkspaceProps> =
                     placeholder="Ex.: 1-3, 5"
                     className="field-input w-36 px-2.5 py-1 text-xs ml-1"
                   />
+                )}
+                {files.length > 1 && (
+                  <label className="inline-flex items-center gap-1.5 ml-2 pl-2 border-l border-subtle text-[11px] text-main cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={applyToAllFiles}
+                      onChange={(e) => setApplyToAllFiles(e.target.checked)}
+                      className="accent-orange-500 rounded cursor-pointer"
+                    />
+                    Girar todos os PDFs ({files.length})
+                  </label>
                 )}
               </div>
 
