@@ -1247,20 +1247,39 @@ export const VisualWatermarkPdfWorkspace: React.FC<VisualWatermarkPdfWorkspacePr
                                 }`}
                               />
                             ))}
-                            <label
-                              title="Escolher qualquer cor personalizada"
-                              className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg surface-subtle border border-subtle text-[10px] text-sub hover:text-main cursor-pointer"
-                            >
-                              <input
-                                type="color"
-                                value={selectedItem.colorHex}
-                                onChange={(e) =>
-                                  updateItem(selectedItem.id, { colorHex: e.target.value })
-                                }
-                                className="w-4 h-4 rounded border-0 bg-transparent cursor-pointer p-0"
-                              />
-                              Outra cor
-                            </label>
+                            {(() => {
+                              const isCustomColor = !PRESET_COLORS.some(
+                                (c) =>
+                                  c.hex.toLowerCase() ===
+                                  selectedItem.colorHex.toLowerCase()
+                              );
+                              return (
+                                <label
+                                  title="Escolher qualquer cor personalizada"
+                                  aria-label="Escolher qualquer cor personalizada"
+                                  style={{
+                                    background:
+                                      "conic-gradient(from 0deg, #ff3b30, #ff9500, #ffcc00, #34c759, #00c7be, #007aff, #5856d6, #af52de, #ff2d55, #ff3b30)",
+                                  }}
+                                  className={`relative w-6 h-6 rounded-full cursor-pointer transition inline-flex items-center justify-center ${
+                                    isCustomColor
+                                      ? "ring-2 ring-offset-2 ring-orange-500 scale-110"
+                                      : "border border-black/15 hover:scale-105"
+                                  }`}
+                                >
+                                  <input
+                                    type="color"
+                                    value={selectedItem.colorHex}
+                                    onChange={(e) =>
+                                      updateItem(selectedItem.id, {
+                                        colorHex: e.target.value,
+                                      })
+                                    }
+                                    className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                                  />
+                                </label>
+                              );
+                            })()}
                           </div>
                         </div>
                       </div>
