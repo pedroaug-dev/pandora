@@ -6,11 +6,13 @@ import {
   AlignRight,
   Award,
   Ban,
+  BookmarkCheck,
   Check,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Crosshair,
+  Download,
   Eraser,
   Eye,
   EyeOff,
@@ -22,7 +24,9 @@ import {
   MonitorCheck,
   Move,
   PenTool,
+  Plus,
   RefreshCw,
+  RotateCcw,
   ShieldCheck,
   SlidersHorizontal,
   Sparkles,
@@ -43,6 +47,7 @@ import {
   api,
   extractErrorMessage,
   pickFiles,
+  pickSaveFile,
 } from "@/services/tauriApi";
 import { useToasts } from "@/context/ToastContext";
 import { DropZoneCard } from "@/components/DropZoneCard";
@@ -79,28 +84,95 @@ interface SignatureAppearanceConfig {
   textAlign: AppearanceTextAlign;
 }
 
-const APPEARANCE_STORAGE_KEY = "pandora_sig_appearance_v1";
+const CERT_PROFILES_STORAGE_KEY = "pandora_cert_profiles_v1";
+const DEFAULT_CERT_REASON = "Documento assinado eletronicamente";
+const DEFAULT_CERT_LOCATION = "Brasil";
 
+/**
+ * Default appearance for any new/unsaved signature:
+ * - Graphic mode: Text
+ * - All metadata checkboxes enabled EXCEPT background watermark/logo (showLogo: false)
+ */
 const DEFAULT_APPEARANCE: SignatureAppearanceConfig = {
   graphicMode: "text",
   showName: true,
   showDate: true,
-  showLocation: false,
-  showReason: false,
-  showDistinguishedName: false,
+  showLocation: true,
+  showReason: true,
+  showDistinguishedName: true,
   showLogo: false,
   showLabels: true,
   textAlign: "auto",
 };
 
-function loadSavedAppearance(): SignatureAppearanceConfig {
+interface CertSignatureProfile {
+  certKey: string;
+  subjectCn: string;
+  appearance: SignatureAppearanceConfig;
+  drawnDataUrl: string | null;
+  importedImgDataUrl: string | null;
+  certReason: string;
+  certLocation: string;
+  certPositionMode: CertPositionMode;
+  savedAt: string;
+}
+
+interface SessionSignatureEntry {
+  id: string;
+  signer: string;
+  kindLabel: string;
+  at: string;
+  locked: boolean;
+}
+
+function getCertProfileKey(info: CertificateInfo): string {
+  return (info.thumbprint_sha256 || info.thumbprint || info.subject_cn)
+    .trim()
+    .toUpperCase();
+}
+
+function loadAllCertProfiles(): Record<string, CertSignatureProfile> {
   try {
-    const raw = localStorage.getItem(APPEARANCE_STORAGE_KEY);
-    if (!raw) return { ...DEFAULT_APPEARANCE };
-    const parsed = JSON.parse(raw) as Partial<SignatureAppearanceConfig>;
-    return { ...DEFAULT_APPEARANCE, ...parsed };
+    const raw = localStorage.getItem(CERT_PROFILES_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed === "object") {
+      return parsed as Record<string, CertSignatureProfile>;
+    }
+    return {};
   } catch {
-    return { ...DEFAULT_APPEARANCE };
+    return {};
+  }
+}
+
+function loadCertProfile(info: CertificateInfo): CertSignatureProfile | null {
+  const all = loadAllCertProfiles();
+  const key = getCertProfileKey(info);
+  const found = all[key];
+  if (!found) return null;
+  return {
+    ...found,
+    appearance: { ...DEFAULT_APPEARANCE, ...(found.appearance ?? {}) },
+  };
+}
+
+function persistCertProfile(profile: CertSignatureProfile): void {
+  try {
+    const all = loadAllCertProfiles();
+    all[profile.certKey] = profile;
+    localStorage.setItem(CERT_PROFILES_STORAGE_KEY, JSON.stringify(all));
+  } catch {
+    // Ignore storage quota errors gracefully
+  }
+}
+
+function removeCertProfile(info: CertificateInfo): void {
+  try {
+    const all = loadAllCertProfiles();
+    delete all[getCertProfileKey(info)];
+    localStorage.setItem(CERT_PROFILES_STORAGE_KEY, JSON.stringify(all));
+  } catch {
+    // Ignore storage errors gracefully
   }
 }
 
@@ -527,12 +599,30 @@ export const VisualSignPdfWorkspace: React.FC<VisualSignPdfWorkspaceProps> = ({
   const inlineCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const activeStrokeRef = useRef<StrokePath | null>(null);
 
-  // Corporate Adobe-style appearance configuration (persisted in localStorage)
-  const [appearance, setAppearance] = useState<SignatureAppearanceConfig>(loadSavedAppearance);
+  // Corporate Adobe-style appearance configuration (fresh default on startup; per-cert profile loaded when selected)
+  const [appearance, setAppearance] = useState<SignatureAppearanceConfig>(() => ({
+    ...DEFAULT_APPEARANCE,
+  }));
   const [appearanceModalOpen, setAppearanceModalOpen] = useState(false);
   const [appearanceDraft, setAppearanceDraft] = useState<SignatureAppearanceConfig>(appearance);
   const [appearanceDraftPreviewUrl, setAppearanceDraftPreviewUrl] = useState<string>("");
   const [liveCertSealUrl, setLiveCertSealUrl] = useState<string>("");
+
+  // Per-certificate saved local profile state
+  const [certProfilesVersion, setCertProfilesVersion] = useState(0);
+  const [saveProfileOnSign, setSaveProfileOnSign] = useState(false);
+  const [loadedProfileForCert, setLoadedProfileForCert] = useState(false);
+  const savedProfileKeys = useMemo(
+    () => new Set(Object.keys(loadAllCertProfiles())),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [certProfilesVersion]
+  );
+
+  // Chained multi-signature session state (sign multiple times with different signers without saving & reopening)
+  const [workingPdfPath, setWorkingPdfPath] = useState<string | null>(null);
+  const [sessionSignatures, setSessionSignatures] = useState<SessionSignatureEntry[]>([]);
+  const [lastSignedLocked, setLastSignedLocked] = useState(false);
+  const effectivePdfPath = workingPdfPath ?? activeFile?.path ?? null;
 
   // Digital certificate (.pfx / .p12) state
   const [certPath, setCertPath] = useState<string>("");
@@ -540,8 +630,8 @@ export const VisualSignPdfWorkspace: React.FC<VisualSignPdfWorkspaceProps> = ({
   const [showCertPwd, setShowCertPwd] = useState(false);
   const [certInfo, setCertInfo] = useState<CertificateInfo | null>(null);
   const [certLoading, setCertLoading] = useState(false);
-  const [certReason, setCertReason] = useState("Documento assinado eletronicamente");
-  const [certLocation, setCertLocation] = useState("Brasil");
+  const [certReason, setCertReason] = useState(DEFAULT_CERT_REASON);
+  const [certLocation, setCertLocation] = useState(DEFAULT_CERT_LOCATION);
   const [lockDocument, setLockDocument] = useState(false);
   const [certSourceTab, setCertSourceTab] = useState<"machine" | "pfx">("machine");
   const [machineCerts, setMachineCerts] = useState<CertificateInfo[]>([]);
@@ -600,6 +690,7 @@ export const VisualSignPdfWorkspace: React.FC<VisualSignPdfWorkspaceProps> = ({
   } | null>(null);
 
   // Compute exact Adobe-standard fixed corporate dimensions normalized to current PDF page
+  // Automatically shifts left/up on co-signatures so multiple signers don't stack on top of each other.
   const getCorporateFixedRect = (
     pts: { width: number; height: number } = pagePts
   ) => {
@@ -611,8 +702,13 @@ export const VisualSignPdfWorkspace: React.FC<VisualSignPdfWorkspaceProps> = ({
     const hNorm = Math.min(0.28, Math.max(0.055, actualPtH / ph));
     const marginX = Math.min(0.08, CERT_AUTO_MARGIN_RIGHT_PT / pw);
     const marginY = Math.min(0.1, CERT_AUTO_MARGIN_BOTTOM_PT / ph);
-    const autoX = Math.max(0.02, 1 - wNorm - marginX);
-    const autoY = Math.max(0.02, 1 - hNorm - marginY);
+    const slot = sessionSignatures.length;
+    const col = slot % 2;
+    const row = Math.floor(slot / 2);
+    const gapX = 0.025;
+    const gapY = 0.018;
+    const autoX = Math.max(0.02, 1 - wNorm - marginX - col * (wNorm + gapX));
+    const autoY = Math.max(0.02, 1 - hNorm - marginY - row * (hNorm + gapY));
     return { wNorm, hNorm, autoX, autoY };
   };
 
@@ -621,12 +717,19 @@ export const VisualSignPdfWorkspace: React.FC<VisualSignPdfWorkspaceProps> = ({
   const [job, setJob] = useState<JobTelemetry | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  // Load PDF once per file
+  // Reset multi-signature session whenever the user picks a brand-new original PDF or clears the queue
+  useEffect(() => {
+    setWorkingPdfPath(null);
+    setSessionSignatures([]);
+    setLastSignedLocked(false);
+  }, [activeFile?.path]);
+
+  // Load PDF whenever effectivePdfPath changes (initial file OR chained co-signed PDF!)
   useEffect(() => {
     let cancelled = false;
     let loaded: pdfjsLib.PDFDocumentProxy | null = null;
     async function load() {
-      if (!activeFile) {
+      if (!effectivePdfPath) {
         setPdfDoc(null);
         setPageImg(null);
         setTotalPages(0);
@@ -642,7 +745,7 @@ export const VisualSignPdfWorkspace: React.FC<VisualSignPdfWorkspaceProps> = ({
       setPageNum(1);
       setPageInput("1");
       try {
-        const b64 = await api.readFileBase64(activeFile.path);
+        const b64 = await api.readFileBase64(effectivePdfPath);
         if (cancelled) return;
         const doc = await pdfjsLib.getDocument({ data: base64ToUint8Array(b64) }).promise;
         if (cancelled) {
@@ -663,7 +766,7 @@ export const VisualSignPdfWorkspace: React.FC<VisualSignPdfWorkspaceProps> = ({
       cancelled = true;
       loaded?.destroy();
     };
-  }, [activeFile?.path]);
+  }, [effectivePdfPath]);
 
   // Render active page at crisp scale (including existing /FT /Sig appearance streams)
   useEffect(() => {
@@ -923,12 +1026,89 @@ export const VisualSignPdfWorkspace: React.FC<VisualSignPdfWorkspaceProps> = ({
     setAppearanceModalOpen(true);
   };
 
+  const saveProfileForCurrentCert = (
+    overrideAppearance?: SignatureAppearanceConfig
+  ) => {
+    if (!certInfo) return;
+    const nextAppearance = overrideAppearance ?? appearance;
+    persistCertProfile({
+      certKey: getCertProfileKey(certInfo),
+      subjectCn: certInfo.subject_cn,
+      appearance: { ...nextAppearance },
+      drawnDataUrl: sigDataUrl,
+      importedImgDataUrl,
+      certReason,
+      certLocation,
+      certPositionMode,
+      savedAt: new Date().toISOString(),
+    });
+    setLoadedProfileForCert(true);
+    setCertProfilesVersion((v) => v + 1);
+  };
+
+  const applySelectedCertificate = (info: CertificateInfo, sourceLabel: string) => {
+    const saved = loadCertProfile(info);
+    setCertInfo(info);
+    setPlacementKind("cert_seal");
+
+    if (saved) {
+      setAppearance({ ...DEFAULT_APPEARANCE, ...saved.appearance });
+      setStrokes([]);
+      setSigDataUrl(saved.drawnDataUrl ?? null);
+      setImportedImgDataUrl(saved.importedImgDataUrl ?? null);
+      setCertReason(saved.certReason || DEFAULT_CERT_REASON);
+      setCertLocation(saved.certLocation || DEFAULT_CERT_LOCATION);
+      setCertPositionMode(saved.certPositionMode ?? "auto");
+      setLoadedProfileForCert(true);
+      setSaveProfileOnSign(true);
+      pushToast({
+        kind: "success",
+        title: "Configuração salva carregada",
+        subtitle: info.subject_cn,
+      });
+    } else {
+      // Fresh new certificate: default to Text + all metadata enabled EXCEPT watermark logo
+      setAppearance({ ...DEFAULT_APPEARANCE });
+      setCertReason(DEFAULT_CERT_REASON);
+      setCertLocation(DEFAULT_CERT_LOCATION);
+      setCertPositionMode("auto");
+      if (loadedProfileForCert) {
+        // Avoid leaking a previous signer's saved drawing onto a different certificate
+        setStrokes([]);
+        setSigDataUrl(null);
+        setImportedImgDataUrl(null);
+      }
+      setLoadedProfileForCert(false);
+      setSaveProfileOnSign(false);
+      pushToast({
+        kind: "success",
+        title: sourceLabel,
+        subtitle: info.subject_cn,
+      });
+    }
+  };
+
+  const handleResetSavedCertProfile = () => {
+    if (!certInfo) return;
+    removeCertProfile(certInfo);
+    setAppearance({ ...DEFAULT_APPEARANCE });
+    setCertReason(DEFAULT_CERT_REASON);
+    setCertLocation(DEFAULT_CERT_LOCATION);
+    setCertPositionMode("auto");
+    setLoadedProfileForCert(false);
+    setSaveProfileOnSign(false);
+    setCertProfilesVersion((v) => v + 1);
+    pushToast({
+      kind: "info",
+      title: "Configuração padrão restaurada",
+      subtitle: certInfo.subject_cn,
+    });
+  };
+
   const saveAppearanceModal = () => {
     setAppearance({ ...appearanceDraft });
-    try {
-      localStorage.setItem(APPEARANCE_STORAGE_KEY, JSON.stringify(appearanceDraft));
-    } catch {
-      // ignore storage quota errors
+    if (certInfo && saveProfileOnSign) {
+      saveProfileForCurrentCert(appearanceDraft);
     }
     setAppearanceModalOpen(false);
   };
@@ -995,13 +1175,7 @@ export const VisualSignPdfWorkspace: React.FC<VisualSignPdfWorkspaceProps> = ({
     setError(null);
     try {
       const info = await api.pdfInspectCertificate(certPath, certPassword);
-      setCertInfo(info);
-      setPlacementKind("cert_seal");
-      pushToast({
-        kind: "success",
-        title: "Certificado digital validado",
-        subtitle: info.subject_cn,
-      });
+      applySelectedCertificate(info, "Certificado digital validado");
     } catch (e) {
       setCertInfo(null);
       setError(extractErrorMessage(e));
@@ -1210,7 +1384,7 @@ export const VisualSignPdfWorkspace: React.FC<VisualSignPdfWorkspaceProps> = ({
   };
 
   const handleSignAndSave = async () => {
-    if (!activeFile) return;
+    if (!activeFile || !effectivePdfPath) return;
     if (placements.length === 0 && !certInfo) {
       setError("Demarque ao menos uma área de assinatura no PDF ou valide um certificado digital.");
       return;
@@ -1277,19 +1451,52 @@ export const VisualSignPdfWorkspace: React.FC<VisualSignPdfWorkspaceProps> = ({
       }
 
       const isMachineCert = certInfo?.source === "windows_store" && Boolean(certInfo.thumbprint);
+      const willLock = Boolean(certInfo && lockDocument);
       const res = await api.pdfSignDocument({
-        inputPath: activeFile.path,
+        inputPath: effectivePdfPath,
         overlays: expandedOverlays,
         certPath: certInfo && !isMachineCert ? certPath : null,
         certPassword: certInfo && !isMachineCert ? certPassword : null,
         certThumbprint: isMachineCert ? certInfo?.thumbprint ?? null : null,
         reason: certInfo ? certReason : null,
         location: certInfo ? certLocation : null,
-        lockDocument: certInfo ? lockDocument : false,
+        lockDocument: willLock,
         outputPath: null,
       });
-      setJob(res);
-      pushJobToast(res);
+
+      // Optionally persist per-certificate local profile if requested by the user
+      if (certInfo && saveProfileOnSign) {
+        saveProfileForCurrentCert();
+      }
+
+      const signerLabel = certInfo
+        ? certInfo.subject_cn.split(":")[0].trim()
+        : "Assinatura visual";
+      const nextCount = sessionSignatures.length + 1;
+      setSessionSignatures((prev) => [
+        ...prev,
+        {
+          id: `ss_${Date.now()}`,
+          signer: signerLabel,
+          kindLabel: certInfo ? "Certificado digital" : "Desenho / Imagem",
+          at: new Date().toLocaleTimeString("pt-BR", {
+            hour: "2-digit",
+            minute: "2-digit",
+          }),
+          locked: willLock,
+        },
+      ]);
+      setLastSignedLocked(willLock);
+
+      const enrichedRes: JobTelemetry =
+        nextCount > 1
+          ? {
+              ...res,
+              title: `PDF assinado (${nextCount} assinaturas aplicadas)`,
+            }
+          : res;
+      setJob(enrichedRes);
+      pushJobToast(enrichedRes);
       onJobDone();
     } catch (e) {
       const msg = extractErrorMessage(e);
@@ -1297,6 +1504,62 @@ export const VisualSignPdfWorkspace: React.FC<VisualSignPdfWorkspaceProps> = ({
       pushToast({ kind: "error", title: "Erro ao assinar PDF", subtitle: msg });
     } finally {
       setBusy(false);
+    }
+  };
+
+  const handleContinueCoSign = () => {
+    const signedOutput = job?.output_files?.[0];
+    if (!signedOutput) return;
+    setWorkingPdfPath(signedOutput);
+    setJob(null);
+    setError(null);
+    setPlacements([]);
+    setSelectedId(null);
+    setLockDocument(false);
+    // Clear previous signer's certificate & drawing so the next signer starts clean
+    setCertInfo(null);
+    setCertPath("");
+    setCertPassword("");
+    setLoadedProfileForCert(false);
+    setSaveProfileOnSign(false);
+    setStrokes([]);
+    setSigDataUrl(null);
+    setImportedImgDataUrl(null);
+    setAppearance({ ...DEFAULT_APPEARANCE });
+    setCertReason(DEFAULT_CERT_REASON);
+    setCertLocation(DEFAULT_CERT_LOCATION);
+    setCertPositionMode("auto");
+    setPlacementKind("drawn");
+    pushToast({
+      kind: "info",
+      title: "Pronto para a próxima assinatura",
+      subtitle: "Selecione o próximo certificado ou desenho e posicione no PDF.",
+    });
+  };
+
+  const handleDownloadCurrentWorkingPdf = async () => {
+    if (!workingPdfPath) return;
+    try {
+      const name = workingPdfPath.split(/[\\/]/).pop() ?? "documento_assinado.pdf";
+      const dest = await pickSaveFile({
+        title: `Baixar ${name}`,
+        defaultPath: name,
+        filters: [{ name: "PDF", extensions: ["pdf"] }],
+      });
+      if (!dest) return;
+      await api.copyFileTo(workingPdfPath, dest);
+      pushToast({
+        kind: "success",
+        title: "Download concluído",
+        subtitle: dest.split(/[\\/]/).pop(),
+        outputPath: dest,
+      });
+    } catch (e) {
+      pushToast({
+        kind: "error",
+        title: "Erro ao baixar PDF",
+        subtitle: extractErrorMessage(e),
+      });
     }
   };
 
@@ -1309,6 +1572,18 @@ export const VisualSignPdfWorkspace: React.FC<VisualSignPdfWorkspaceProps> = ({
           setJob(null);
           setError(null);
         }}
+        extraActions={
+          job && !lastSignedLocked && job.output_files?.[0] ? (
+            <button
+              type="button"
+              onClick={handleContinueCoSign}
+              className="btn-secondary inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-semibold cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5 text-[var(--accent-icon)]" />
+              Adicionar outra assinatura neste PDF
+            </button>
+          ) : undefined
+        }
       />
 
       {!job && (
@@ -1322,6 +1597,55 @@ export const VisualSignPdfWorkspace: React.FC<VisualSignPdfWorkspaceProps> = ({
             showPreview={false}
             filters={[{ name: "PDF", extensions: ["pdf"] }]}
           />
+
+          {/* Co-signing session indicator when chaining multiple signatures on the same PDF */}
+          {activeFile && sessionSignatures.length > 0 && workingPdfPath && (
+            <div className="surface-card rounded-2xl px-4 py-3 border border-orange-500/35 flex flex-wrap items-center justify-between gap-3">
+              <div className="space-y-1 min-w-0">
+                <div className="inline-flex items-center gap-2 text-xs font-semibold text-main">
+                  <ShieldCheck className="w-4 h-4 text-[var(--accent-icon)] shrink-0" />
+                  Modo co-assinatura • {sessionSignatures.length}{" "}
+                  {sessionSignatures.length === 1
+                    ? "assinatura já aplicada"
+                    : "assinaturas já aplicadas"}{" "}
+                  neste PDF
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {sessionSignatures.map((s, idx) => (
+                    <span
+                      key={s.id}
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full surface-subtle text-[10px] text-sub"
+                    >
+                      <CheckCircle2 className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
+                      #{idx + 1} {s.signer} ({s.at})
+                    </span>
+                  ))}
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={handleDownloadCurrentWorkingPdf}
+                  className="btn-primary inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  Baixar PDF atual
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setWorkingPdfPath(null);
+                    setSessionSignatures([]);
+                    setLastSignedLocked(false);
+                  }}
+                  className="btn-secondary inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] cursor-pointer"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  Recomeçar do original
+                </button>
+              </div>
+            </div>
+          )}
 
           {activeFile && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
@@ -1569,12 +1893,20 @@ export const VisualSignPdfWorkspace: React.FC<VisualSignPdfWorkspaceProps> = ({
                 title="Clique para abrir a tela ampliada de assinatura"
                 className="relative w-full h-28 rounded-xl border border-dashed border-[var(--border-strong)] bg-white dark:bg-zinc-950/90 flex items-center justify-center overflow-hidden cursor-pointer hover:border-orange-500 transition group"
               >
-                <canvas
-                  ref={inlineCanvasRef}
-                  width={320}
-                  height={112}
-                  className="w-full h-full object-contain pointer-events-none"
-                />
+                {sigDataUrl && strokes.length === 0 ? (
+                  <img
+                    src={sigDataUrl}
+                    alt="Assinatura salva"
+                    className="w-full h-full object-contain p-2 pointer-events-none"
+                  />
+                ) : (
+                  <canvas
+                    ref={inlineCanvasRef}
+                    width={320}
+                    height={112}
+                    className="w-full h-full object-contain pointer-events-none"
+                  />
+                )}
                 {!sigDataUrl && (
                   <div className="absolute inset-0 flex flex-col items-center justify-center gap-1 text-muted group-hover:text-[var(--accent-text)] transition">
                     <Maximize2 className="w-4 h-4" />
@@ -1676,6 +2008,7 @@ export const VisualSignPdfWorkspace: React.FC<VisualSignPdfWorkspaceProps> = ({
                         const isSelected =
                           certInfo?.source === "windows_store" &&
                           certInfo.thumbprint === mc.thumbprint;
+                        const hasSaved = savedProfileKeys.has(getCertProfileKey(mc));
                         return (
                           <button
                             key={mc.thumbprint || mc.serial_number}
@@ -1683,16 +2016,15 @@ export const VisualSignPdfWorkspace: React.FC<VisualSignPdfWorkspaceProps> = ({
                             onClick={() => {
                               if (isSelected) {
                                 setCertInfo(null);
+                                setLoadedProfileForCert(false);
+                                setSaveProfileOnSign(false);
                                 setPlacements((prev) => prev.filter((p) => !p.isAutoCert));
                                 if (placementKind !== "drawn") setPlacementKind("drawn");
                               } else {
-                                setCertInfo(mc);
-                                setPlacementKind("cert_seal");
-                                pushToast({
-                                  kind: "success",
-                                  title: "Certificado da máquina selecionado",
-                                  subtitle: mc.subject_cn,
-                                });
+                                applySelectedCertificate(
+                                  mc,
+                                  "Certificado da máquina selecionado"
+                                );
                               }
                             }}
                             className={`w-full text-left rounded-xl p-2.5 transition cursor-pointer ${
@@ -1703,15 +2035,26 @@ export const VisualSignPdfWorkspace: React.FC<VisualSignPdfWorkspaceProps> = ({
                               <span className="text-[11px] font-semibold text-main truncate">
                                 {mc.subject_cn}
                               </span>
-                              <span
-                                className={`px-1.5 py-0.5 rounded text-[9px] font-semibold shrink-0 ${
-                                  mc.is_valid_now
-                                    ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
-                                    : "bg-amber-500/15 text-amber-600 dark:text-amber-400"
-                                }`}
-                              >
-                                {mc.is_valid_now ? "Ativo" : "Expirado"}
-                              </span>
+                              <div className="flex items-center gap-1 shrink-0">
+                                {hasSaved && (
+                                  <span
+                                    title="Configurações salvas para este certificado"
+                                    className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-orange-500/15 text-orange-600 dark:text-orange-400 text-[9px] font-semibold"
+                                  >
+                                    <BookmarkCheck className="w-2.5 h-2.5" />
+                                    Salvo
+                                  </span>
+                                )}
+                                <span
+                                  className={`px-1.5 py-0.5 rounded text-[9px] font-semibold ${
+                                    mc.is_valid_now
+                                      ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
+                                      : "bg-amber-500/15 text-amber-600 dark:text-amber-400"
+                                  }`}
+                                >
+                                  {mc.is_valid_now ? "Ativo" : "Expirado"}
+                                </span>
+                              </div>
                             </div>
                             <div className="text-[10px] text-muted truncate mt-0.5">
                               {mc.issuer_cn} • até {mc.valid_to}
@@ -1810,6 +2153,8 @@ export const VisualSignPdfWorkspace: React.FC<VisualSignPdfWorkspaceProps> = ({
                       type="button"
                       onClick={() => {
                         setCertInfo(null);
+                        setLoadedProfileForCert(false);
+                        setSaveProfileOnSign(false);
                         setPlacements((prev) => prev.filter((p) => !p.isAutoCert));
                         if (placementKind !== "drawn") setPlacementKind("drawn");
                       }}
@@ -1819,6 +2164,21 @@ export const VisualSignPdfWorkspace: React.FC<VisualSignPdfWorkspaceProps> = ({
                       <X className="w-3.5 h-3.5" />
                     </button>
                   </div>
+                  {loadedProfileForCert && (
+                    <div className="flex items-center justify-between gap-2 px-2 py-1 rounded-lg bg-orange-500/10 border border-orange-500/25 text-[10px]">
+                      <span className="inline-flex items-center gap-1 font-semibold text-orange-600 dark:text-orange-400">
+                        <BookmarkCheck className="w-3 h-3 shrink-0" />
+                        Configuração salva aplicada
+                      </span>
+                      <button
+                        type="button"
+                        onClick={handleResetSavedCertProfile}
+                        className="text-sub hover:text-red-600 underline cursor-pointer shrink-0"
+                      >
+                        Restaurar padrão
+                      </button>
+                    </div>
+                  )}
                   <div className="text-sub space-y-0.5">
                     <div>
                       Origem:{" "}
@@ -2056,28 +2416,50 @@ export const VisualSignPdfWorkspace: React.FC<VisualSignPdfWorkspaceProps> = ({
                 </div>
               )}
 
-              {/* Final Action Button + Optional Adobe-Style Document Lock */}
+              {/* Final Action Button + Save Profile Option + Optional Adobe-Style Document Lock */}
               <div className="pt-2 border-t border-subtle flex flex-col gap-2.5">
                 {certInfo && (
-                  <label
-                    className="flex items-start gap-2.5 text-[11px] text-sub cursor-pointer select-none"
-                    title="Grava bloqueio DocMDP/FieldMDP impedindo novas edições ou assinaturas (use apenas no último signatário)"
-                  >
-                    <input
-                      type="checkbox"
-                      checked={lockDocument}
-                      onChange={(e) => setLockDocument(e.target.checked)}
-                      className="mt-0.5 shrink-0"
-                    />
-                    <span className="leading-snug">
-                      <strong className="text-main font-medium block">
-                        Bloquear o documento após assinar
-                      </strong>
-                      <span className="text-[10px] text-muted">
-                        Impede novas alterações ou assinaturas (ideal para o último signatário)
+                  <>
+                    <label
+                      className="flex items-start gap-2.5 text-[11px] text-sub cursor-pointer select-none"
+                      title="Salva a aparência, desenho/imagem, motivo e localização neste PC para carregar automaticamente na próxima vez que usar este certificado"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={saveProfileOnSign}
+                        onChange={(e) => setSaveProfileOnSign(e.target.checked)}
+                        className="mt-0.5 shrink-0 accent-orange-500"
+                      />
+                      <span className="leading-snug">
+                        <strong className="text-main font-medium block">
+                          Salvar estas configurações para uso posterior
+                        </strong>
+                        <span className="text-[10px] text-muted">
+                          Lembra aparência, desenho/imagem e dados para este certificado neste PC
+                        </span>
                       </span>
-                    </span>
-                  </label>
+                    </label>
+
+                    <label
+                      className="flex items-start gap-2.5 text-[11px] text-sub cursor-pointer select-none"
+                      title="Grava bloqueio DocMDP/FieldMDP impedindo novas edições ou assinaturas (use apenas no último signatário)"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={lockDocument}
+                        onChange={(e) => setLockDocument(e.target.checked)}
+                        className="mt-0.5 shrink-0 accent-orange-500"
+                      />
+                      <span className="leading-snug">
+                        <strong className="text-main font-medium block">
+                          Bloquear o documento após assinar
+                        </strong>
+                        <span className="text-[10px] text-muted">
+                          Impede novas alterações ou assinaturas (ideal para o último signatário)
+                        </span>
+                      </span>
+                    </label>
+                  </>
                 )}
 
                 <button
@@ -2471,22 +2853,37 @@ export const VisualSignPdfWorkspace: React.FC<VisualSignPdfWorkspaceProps> = ({
               </div>
 
               {/* Footer */}
-              <div className="flex items-center justify-end gap-2 pt-3 border-t border-subtle">
-                <button
-                  type="button"
-                  onClick={() => setAppearanceModalOpen(false)}
-                  className="btn-secondary px-4 py-2 rounded-xl text-xs cursor-pointer"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="button"
-                  onClick={saveAppearanceModal}
-                  className="btn-primary inline-flex items-center gap-1.5 px-5 py-2 rounded-xl text-xs cursor-pointer"
-                >
-                  <Check className="w-4 h-4" />
-                  Salvar
-                </button>
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-subtle">
+                {certInfo ? (
+                  <label className="inline-flex items-center gap-2 text-[11px] text-sub cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={saveProfileOnSign}
+                      onChange={(e) => setSaveProfileOnSign(e.target.checked)}
+                      className="accent-orange-500"
+                    />
+                    <span>Salvar como padrão para este certificado</span>
+                  </label>
+                ) : (
+                  <span />
+                )}
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setAppearanceModalOpen(false)}
+                    className="btn-secondary px-4 py-2 rounded-xl text-xs cursor-pointer"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="button"
+                    onClick={saveAppearanceModal}
+                    className="btn-primary inline-flex items-center gap-1.5 px-5 py-2 rounded-xl text-xs cursor-pointer"
+                  >
+                    <Check className="w-4 h-4" />
+                    Salvar
+                  </button>
+                </div>
               </div>
             </div>
           </div>
