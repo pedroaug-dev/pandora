@@ -80,6 +80,8 @@ interface SignatureAppearanceConfig {
   showReason: boolean;
   showDistinguishedName: boolean;
   showLogo: boolean;
+  logoImageDataUrl: string | null;
+  logoOpacity: number;
   showLabels: boolean;
   textAlign: AppearanceTextAlign;
 }
@@ -101,6 +103,8 @@ const DEFAULT_APPEARANCE: SignatureAppearanceConfig = {
   showReason: true,
   showDistinguishedName: true,
   showLogo: false,
+  logoImageDataUrl: null,
+  logoOpacity: 0.18,
   showLabels: true,
   textAlign: "auto",
 };
@@ -258,13 +262,19 @@ function wrapCanvasText(
   return lines;
 }
 
-/** Draws a subtle Adobe-inspired corporate digital seal watermark (when `showLogo` is enabled). */
-function drawCorporateWatermark(ctx: CanvasRenderingContext2D, cx: number, h: number) {
+/** Draws a subtle Adobe-inspired corporate digital seal watermark (when `showLogo` is enabled without custom image). */
+function drawCorporateWatermark(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  h: number,
+  opacity: number
+) {
   ctx.save();
+  const alpha = Math.max(0.05, Math.min(1, opacity));
   const cy = h * 0.5;
   const r = h * 0.39;
-  ctx.strokeStyle = "rgba(180, 62, 42, 0.13)";
-  ctx.fillStyle = "rgba(180, 62, 42, 0.06)";
+  ctx.strokeStyle = `rgba(180, 62, 42, ${(alpha * 0.72).toFixed(3)})`;
+  ctx.fillStyle = `rgba(180, 62, 42, ${(alpha * 0.32).toFixed(3)})`;
   ctx.lineWidth = 10;
 
   // Stylized shield / verification emblem
@@ -367,7 +377,28 @@ async function buildCorporateSignaturePng(
 
   if (appearance.showLogo) {
     const wmCenter = hasLeftColumn ? padX + effectiveLeftW + gap * 0.5 : W * 0.5;
-    drawCorporateWatermark(ctx, wmCenter, H);
+    const logoAlpha = Math.max(0.05, Math.min(1, appearance.logoOpacity ?? 0.18));
+    if (appearance.logoImageDataUrl) {
+      try {
+        const logoImg = await loadImage(appearance.logoImageDataUrl);
+        const maxW = W * 0.44;
+        const maxH = H * 0.86;
+        const ratio = Math.min(
+          maxW / Math.max(1, logoImg.naturalWidth),
+          maxH / Math.max(1, logoImg.naturalHeight)
+        );
+        const dw = logoImg.naturalWidth * ratio;
+        const dh = logoImg.naturalHeight * ratio;
+        ctx.save();
+        ctx.globalAlpha = logoAlpha;
+        ctx.drawImage(logoImg, wmCenter - dw / 2, (H - dh) / 2, dw, dh);
+        ctx.restore();
+      } catch {
+        drawCorporateWatermark(ctx, wmCenter, H, logoAlpha);
+      }
+    } else {
+      drawCorporateWatermark(ctx, wmCenter, H, logoAlpha);
+    }
   }
 
   // --- LEFT COLUMN: Formal Display Name, Drawn Signature, or Imported Image ---
@@ -1024,6 +1055,37 @@ export const VisualSignPdfWorkspace: React.FC<VisualSignPdfWorkspaceProps> = ({
   const openAppearanceModal = () => {
     setAppearanceDraft({ ...appearance });
     setAppearanceModalOpen(true);
+  };
+
+  const handleImportLogoImage = async () => {
+    try {
+      const picked = await pickFiles({
+        multiple: false,
+        title: "Importar imagem de logotipo para a assinatura (PNG/JPG/WebP)",
+        filters: [{ name: "Imagens", extensions: ["png", "jpg", "jpeg", "webp"] }],
+      });
+      if (!picked[0]) return;
+      const b64 = await api.readFileBase64(picked[0]);
+      const lower = picked[0].toLowerCase();
+      const mime = lower.endsWith(".png")
+        ? "image/png"
+        : lower.endsWith(".webp")
+        ? "image/webp"
+        : "image/jpeg";
+      const dataUrl = `data:${mime};base64,${b64}`;
+      setAppearanceDraft((prev) => ({
+        ...prev,
+        showLogo: true,
+        logoImageDataUrl: dataUrl,
+      }));
+      pushToast({
+        kind: "success",
+        title: "Logotipo importado",
+        subtitle: "Ajuste a opacidade abaixo para visualizar em tempo real.",
+      });
+    } catch (e) {
+      setError(extractErrorMessage(e));
+    }
   };
 
   const saveProfileForCurrentCert = (
@@ -2782,6 +2844,80 @@ export const VisualSignPdfWorkspace: React.FC<VisualSignPdfWorkspaceProps> = ({
                       </label>
                     ))}
                   </div>
+
+                  {/* Custom Background Logo Image & Live Opacity Controls */}
+                  {appearanceDraft.showLogo && (
+                    <div className="surface-subtle rounded-xl p-3 space-y-2.5 border border-subtle mt-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-semibold text-main text-[11px]">
+                          Logotipo de fundo
+                        </span>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={handleImportLogoImage}
+                            className="btn-secondary inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] cursor-pointer"
+                          >
+                            <ImagePlus className="w-3 h-3 text-[var(--accent-icon)]" />
+                            {appearanceDraft.logoImageDataUrl
+                              ? "Trocar imagem"
+                              : "Importar imagem"}
+                          </button>
+                          {appearanceDraft.logoImageDataUrl && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setAppearanceDraft((prev) => ({
+                                  ...prev,
+                                  logoImageDataUrl: null,
+                                }))
+                              }
+                              title="Remover imagem personalizada e voltar ao selo padrão"
+                              className="p-1 rounded-lg text-muted hover:text-red-600 cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      {appearanceDraft.logoImageDataUrl && (
+                        <div className="flex items-center gap-2.5">
+                          <img
+                            src={appearanceDraft.logoImageDataUrl}
+                            alt="Miniatura do logotipo"
+                            className="w-10 h-10 rounded-lg object-contain bg-white border border-subtle p-1 shrink-0"
+                          />
+                          <span className="text-[10px] text-sub leading-snug">
+                            Imagem personalizada aplicada ao fundo da assinatura (proporção preservada).
+                          </span>
+                        </div>
+                      )}
+
+                      <div className="space-y-1">
+                        <div className="flex items-center justify-between text-[11px]">
+                          <span className="text-muted">Opacidade do logotipo</span>
+                          <span className="font-semibold text-main tabular-nums">
+                            {Math.round((appearanceDraft.logoOpacity ?? 0.18) * 100)}%
+                          </span>
+                        </div>
+                        <input
+                          type="range"
+                          min="0.05"
+                          max="1"
+                          step="0.01"
+                          value={appearanceDraft.logoOpacity ?? 0.18}
+                          onChange={(e) =>
+                            setAppearanceDraft((prev) => ({
+                              ...prev,
+                              logoOpacity: parseFloat(e.target.value),
+                            }))
+                          }
+                          className="w-full accent-orange-500"
+                        />
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 <div className="sm:col-span-5 space-y-3">
