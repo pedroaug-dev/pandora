@@ -46,6 +46,7 @@ pub struct ArchiveCreateOptions {
     pub semantic_optimize: bool,   // UNIQUE PANDORA FEATURE: optimize PNG/JPG/PDF BEFORE packing!
     pub semantic_jpeg_quality: u8, // default 80
     pub split_volume_mb: Option<f64>,
+    #[serde(default)]
     pub output_path: String,
 }
 

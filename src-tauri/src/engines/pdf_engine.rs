@@ -65,6 +65,7 @@ pub struct ImagesToPdfOptions {
     pub margin_mm: f32,
     pub jpeg_quality: u8,
     pub scan_enhance: bool,
+    #[serde(default)]
     pub output_path: String,
 }
 
@@ -1089,16 +1090,20 @@ pub fn rotate_pdfs(
     input_paths: &[String],
     angle_deg: i32,
     page_ranges: Option<&str>,
+    output_dir: Option<&Path>,
 ) -> PandoraResult<JobTelemetry> {
     if input_paths.is_empty() {
         return Err(PandoraError::InvalidInput("Selecione ao menos um PDF.".into()));
+    }
+    if let Some(dir) = output_dir {
+        fs::create_dir_all(dir)?;
     }
     let started = Instant::now();
     let mut input_bytes = 0u64;
     let mut output_bytes = 0u64;
     let mut output_files = Vec::new();
 
-    for raw in input_paths {
+    for (idx, raw) in input_paths.iter().enumerate() {
         let p = Path::new(raw);
         input_bytes += fs::metadata(p)?.len();
         let mut doc = load_pdf_tolerant(p)?;
@@ -1120,7 +1125,19 @@ pub fn rotate_pdfs(
                 dict.set("Rotate", (cur + angle_deg as i64).rem_euclid(360));
             }
         }
-        let out = default_output_sibling(p, "_rotacionado", "pdf");
+        let out = match output_dir {
+            Some(dir) => {
+                let stem = p.file_stem().unwrap_or_default().to_string_lossy();
+                let base = if stem.is_empty() { "documento" } else { &stem };
+                let candidate = dir.join(format!("{}_rotacionado.pdf", base));
+                if candidate.exists() {
+                    dir.join(format!("{}_rotacionado_{}.pdf", base, idx + 1))
+                } else {
+                    candidate
+                }
+            }
+            None => default_output_sibling(p, "_rotacionado", "pdf"),
+        };
         doc.save(&out)
             .map_err(|e| PandoraError::Pdf(e.to_string()))?;
         output_bytes += fs::metadata(&out)?.len();
@@ -3401,6 +3418,7 @@ pub fn ocr_pdf_make_searchable(
     source_pdf: &Path,
     rendered_pages: &[RenderedPageInput],
     language: Option<&str>,
+    output_path: Option<&Path>,
     runtime: &RuntimePaths,
 ) -> PandoraResult<PdfOcrOutput> {
     if rendered_pages.is_empty() {
@@ -3489,7 +3507,9 @@ pub fn ocr_pdf_make_searchable(
 
     let _ = fs::remove_dir_all(&tmp_dir);
 
-    let out_pdf = default_output_sibling(source_pdf, "_ocr", "pdf");
+    let out_pdf = output_path
+        .map(PathBuf::from)
+        .unwrap_or_else(|| default_output_sibling(source_pdf, "_ocr", "pdf"));
     doc.save(&out_pdf)
         .map_err(|e| PandoraError::Pdf(e.to_string()))?;
     let output_bytes = fs::metadata(&out_pdf)?.len();

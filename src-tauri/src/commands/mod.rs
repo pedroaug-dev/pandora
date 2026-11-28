@@ -257,6 +257,52 @@ pub async fn render_office_preview_pdf(
 }
 
 // ==========================================
+// INTERNAL STAGING HELPERS (NO AUTO-DOWNLOAD)
+// ==========================================
+
+fn clean_stem(path: &Path, fallback: &str) -> String {
+    let stem = path.file_stem().unwrap_or_default().to_string_lossy();
+    let trimmed = stem.trim();
+    if trimmed.is_empty() {
+        fallback.to_string()
+    } else {
+        trimmed.to_string()
+    }
+}
+
+/// Resolves an explicit user-chosen output path, or stages the generated artifact inside Pandora's
+/// scoped temporary workspace so files are never written automatically to Downloads/source folders
+/// before the user clicks the manual Download button.
+fn resolve_staged_file(
+    rt: &RuntimePaths,
+    output_path: Option<String>,
+    prefix: &str,
+    input_path: &Path,
+    suffix: &str,
+    ext: &str,
+) -> PandoraResult<PathBuf> {
+    if let Some(path) = output_path.filter(|s| !s.trim().is_empty()) {
+        return Ok(PathBuf::from(path));
+    }
+    let staging = rt.create_scoped_temp_dir(prefix)?;
+    let base = clean_stem(input_path, "arquivo");
+    let clean_ext = ext.trim_start_matches('.');
+    Ok(staging.join(format!("{}{}.{}", base, suffix, clean_ext)))
+}
+
+/// Resolves an explicit user-chosen output directory, or creates a scoped temporary staging folder.
+fn resolve_staged_dir(
+    rt: &RuntimePaths,
+    output_dir: Option<String>,
+    prefix: &str,
+) -> PandoraResult<PathBuf> {
+    if let Some(dir) = output_dir.filter(|s| !s.trim().is_empty()) {
+        return Ok(PathBuf::from(dir));
+    }
+    Ok(rt.create_scoped_temp_dir(prefix)?)
+}
+
+// ==========================================
 // PDF SUITE COMMANDS (iLovePDF + Adobe Pro)
 // ==========================================
 
@@ -276,19 +322,8 @@ pub async fn pdf_merge(
     let st = Arc::clone(&state.storage);
     let rt = Arc::clone(&state.runtime);
     tokio::task::spawn_blocking(move || {
-        let target = match output_path
-            .filter(|s| !s.trim().is_empty())
-            .map(PathBuf::from)
-        {
-            Some(path) => path,
-            None => {
-                let first = inputs.first().map(Path::new).unwrap_or_else(|| Path::new("."));
-                let stem = first.file_stem().unwrap_or_default().to_string_lossy();
-                let base = if stem.is_empty() { "documento" } else { &stem };
-                let staging = rt.create_scoped_temp_dir("merge")?;
-                staging.join(format!("{}_unido.pdf", base))
-            }
-        };
+        let first = inputs.first().map(Path::new).unwrap_or_else(|| Path::new("documento.pdf"));
+        let target = resolve_staged_file(&rt, output_path, "merge", first, "_unido", "pdf")?;
         let job = pdf_engine::merge_pdfs(&inputs, &target)?;
         Ok(record_job(&st, job))
     })
@@ -304,9 +339,11 @@ pub async fn pdf_remove_pages(
     output_path: Option<String>,
 ) -> PandoraResult<JobTelemetry> {
     let st = Arc::clone(&state.storage);
+    let rt = Arc::clone(&state.runtime);
     tokio::task::spawn_blocking(move || {
-        let out_ref = output_path.as_deref().filter(|s| !s.trim().is_empty()).map(Path::new);
-        let job = pdf_engine::remove_pages_pdf(Path::new(&input_path), &pages_expr, out_ref)?;
+        let src = Path::new(&input_path);
+        let target = resolve_staged_file(&rt, output_path, "remove_pages", src, "_sem_paginas", "pdf")?;
+        let job = pdf_engine::remove_pages_pdf(src, &pages_expr, Some(&target))?;
         Ok(record_job(&st, job))
     })
     .await
@@ -322,13 +359,14 @@ pub async fn pdf_extract_pages(
     output_dir: Option<String>,
 ) -> PandoraResult<JobTelemetry> {
     let st = Arc::clone(&state.storage);
+    let rt = Arc::clone(&state.runtime);
     tokio::task::spawn_blocking(move || {
-        let out_ref = output_dir.as_deref().filter(|s| !s.trim().is_empty()).map(Path::new);
+        let dir = resolve_staged_dir(&rt, output_dir, "extract_pages")?;
         let job = pdf_engine::extract_pages_pdf(
             Path::new(&input_path),
             &pages_expr,
             separate_files,
-            out_ref,
+            Some(&dir),
         )?;
         Ok(record_job(&st, job))
     })
@@ -344,8 +382,10 @@ pub async fn pdf_rotate(
     page_ranges: Option<String>,
 ) -> PandoraResult<JobTelemetry> {
     let st = Arc::clone(&state.storage);
+    let rt = Arc::clone(&state.runtime);
     tokio::task::spawn_blocking(move || {
-        let job = pdf_engine::rotate_pdfs(&inputs, angle_deg, page_ranges.as_deref())?;
+        let dir = resolve_staged_dir(&rt, None, "rotate")?;
+        let job = pdf_engine::rotate_pdfs(&inputs, angle_deg, page_ranges.as_deref(), Some(&dir))?;
         Ok(record_job(&st, job))
     })
     .await
@@ -356,11 +396,22 @@ pub async fn pdf_rotate(
 pub async fn pdf_crop(
     state: State<'_, AppState>,
     input_path: String,
-    options: PdfCropOptions,
+    mut options: PdfCropOptions,
 ) -> PandoraResult<JobTelemetry> {
     let st = Arc::clone(&state.storage);
+    let rt = Arc::clone(&state.runtime);
     tokio::task::spawn_blocking(move || {
-        let job = pdf_engine::crop_pdf(Path::new(&input_path), &options)?;
+        let src = Path::new(&input_path);
+        let target = resolve_staged_file(
+            &rt,
+            options.output_path.take(),
+            "crop",
+            src,
+            "_recortado",
+            "pdf",
+        )?;
+        options.output_path = Some(target.to_string_lossy().to_string());
+        let job = pdf_engine::crop_pdf(src, &options)?;
         Ok(record_job(&st, job))
     })
     .await
@@ -376,8 +427,9 @@ pub async fn pdf_repair(
     let rt = Arc::clone(&state.runtime);
     let st = Arc::clone(&state.storage);
     tokio::task::spawn_blocking(move || {
-        let out_ref = output_path.as_deref().filter(|s| !s.trim().is_empty()).map(Path::new);
-        let job = pdf_engine::repair_pdf(Path::new(&input_path), out_ref, &rt)?;
+        let src = Path::new(&input_path);
+        let target = resolve_staged_file(&rt, output_path, "repair", src, "_reparado", "pdf")?;
+        let job = pdf_engine::repair_pdf(src, Some(&target), &rt)?;
         Ok(record_job(&st, job))
     })
     .await
@@ -393,16 +445,10 @@ pub async fn pdf_save_rendered_pages(
     output_dir: Option<String>,
 ) -> PandoraResult<JobTelemetry> {
     let st = Arc::clone(&state.storage);
+    let rt = Arc::clone(&state.runtime);
     tokio::task::spawn_blocking(move || {
         let src = Path::new(&source_pdf);
-        let dir = output_dir
-            .filter(|s| !s.trim().is_empty())
-            .map(PathBuf::from)
-            .unwrap_or_else(|| {
-                let p = src.parent().unwrap_or_else(|| Path::new("."));
-                let stem = src.file_stem().unwrap_or_default().to_string_lossy();
-                p.join(format!("{}_imagens", stem))
-            });
+        let dir = resolve_staged_dir(&rt, output_dir, "pdf_imgs")?;
         let job = pdf_engine::save_rendered_pdf_pages(src, &pages, &format, &dir)?;
         Ok(record_job(&st, job))
     })
@@ -417,9 +463,11 @@ pub async fn pdf_to_word(
     output_path: Option<String>,
 ) -> PandoraResult<JobTelemetry> {
     let st = Arc::clone(&state.storage);
+    let rt = Arc::clone(&state.runtime);
     tokio::task::spawn_blocking(move || {
-        let out_ref = output_path.as_deref().filter(|s| !s.trim().is_empty()).map(Path::new);
-        let job = pdf_engine::pdf_to_word(Path::new(&input_path), out_ref)?;
+        let src = Path::new(&input_path);
+        let target = resolve_staged_file(&rt, output_path, "pdf_word", src, "", "docx")?;
+        let job = pdf_engine::pdf_to_word(src, Some(&target))?;
         Ok(record_job(&st, job))
     })
     .await
@@ -434,9 +482,11 @@ pub async fn pdf_to_pptx(
     output_path: Option<String>,
 ) -> PandoraResult<JobTelemetry> {
     let st = Arc::clone(&state.storage);
+    let rt = Arc::clone(&state.runtime);
     tokio::task::spawn_blocking(move || {
-        let out_ref = output_path.as_deref().filter(|s| !s.trim().is_empty()).map(Path::new);
-        let job = pdf_engine::pdf_pages_to_pptx(Path::new(&source_pdf), &pages, out_ref)?;
+        let src = Path::new(&source_pdf);
+        let target = resolve_staged_file(&rt, output_path, "pdf_pptx", src, "", "pptx")?;
+        let job = pdf_engine::pdf_pages_to_pptx(src, &pages, Some(&target))?;
         Ok(record_job(&st, job))
     })
     .await
@@ -450,9 +500,11 @@ pub async fn pdf_to_excel(
     output_path: Option<String>,
 ) -> PandoraResult<JobTelemetry> {
     let st = Arc::clone(&state.storage);
+    let rt = Arc::clone(&state.runtime);
     tokio::task::spawn_blocking(move || {
-        let out_ref = output_path.as_deref().filter(|s| !s.trim().is_empty()).map(Path::new);
-        let job = pdf_engine::pdf_to_excel(Path::new(&input_path), out_ref)?;
+        let src = Path::new(&input_path);
+        let target = resolve_staged_file(&rt, output_path, "pdf_excel", src, "", "xlsx")?;
+        let job = pdf_engine::pdf_to_excel(src, Some(&target))?;
         Ok(record_job(&st, job))
     })
     .await
@@ -466,9 +518,11 @@ pub async fn pdf_to_markdown(
     output_path: Option<String>,
 ) -> PandoraResult<JobTelemetry> {
     let st = Arc::clone(&state.storage);
+    let rt = Arc::clone(&state.runtime);
     tokio::task::spawn_blocking(move || {
-        let out_ref = output_path.as_deref().filter(|s| !s.trim().is_empty()).map(Path::new);
-        let job = pdf_engine::pdf_to_markdown(Path::new(&input_path), out_ref)?;
+        let src = Path::new(&input_path);
+        let target = resolve_staged_file(&rt, output_path, "pdf_md", src, "", "md")?;
+        let job = pdf_engine::pdf_to_markdown(src, Some(&target))?;
         Ok(record_job(&st, job))
     })
     .await
@@ -485,10 +539,13 @@ pub async fn pdf_ocr_searchable(
     let rt = Arc::clone(&state.runtime);
     let st = Arc::clone(&state.storage);
     tokio::task::spawn_blocking(move || {
+        let src = Path::new(&source_pdf);
+        let target = resolve_staged_file(&rt, None, "pdf_ocr_out", src, "_ocr", "pdf")?;
         let res = pdf_engine::ocr_pdf_make_searchable(
-            Path::new(&source_pdf),
+            src,
             &pages,
             language.as_deref(),
+            Some(&target),
             &rt,
         )?;
         let _ = st.append_history(res.telemetry.clone());
@@ -513,9 +570,11 @@ pub async fn pdf_forms_fill(
     output_path: Option<String>,
 ) -> PandoraResult<JobTelemetry> {
     let st = Arc::clone(&state.storage);
+    let rt = Arc::clone(&state.runtime);
     tokio::task::spawn_blocking(move || {
-        let out_ref = output_path.as_deref().filter(|s| !s.trim().is_empty()).map(Path::new);
-        let job = pdf_engine::fill_pdf_forms(Path::new(&input_path), &values, out_ref)?;
+        let src = Path::new(&input_path);
+        let target = resolve_staged_file(&rt, output_path, "pdf_forms", src, "_preenchido", "pdf")?;
+        let job = pdf_engine::fill_pdf_forms(src, &values, Some(&target))?;
         Ok(record_job(&st, job))
     })
     .await
@@ -533,22 +592,21 @@ pub async fn html_to_pdf(
     let st = Arc::clone(&state.storage);
     tokio::task::spawn_blocking(move || {
         let started = std::time::Instant::now();
-        let out = output_path
-            .filter(|s| !s.trim().is_empty())
-            .map(PathBuf::from)
-            .unwrap_or_else(|| {
+        let out = match output_path.filter(|s| !s.trim().is_empty()) {
+            Some(path) => PathBuf::from(path),
+            None => {
+                let staging = rt.create_scoped_temp_dir("html_pdf")?;
                 if !is_raw_html && !source.starts_with("http://") && !source.starts_with("https://") {
-                    let src = Path::new(&source);
-                    let dir = src.parent().unwrap_or_else(|| Path::new("."));
-                    let stem = src.file_stem().unwrap_or_default().to_string_lossy();
-                    dir.join(format!("{}.pdf", stem))
+                    let base = clean_stem(Path::new(&source), "pagina");
+                    staging.join(format!("{}.pdf", base))
                 } else {
-                    let docs = std::env::var("USERPROFILE")
-                        .map(|u| PathBuf::from(u).join("Desktop"))
-                        .unwrap_or_else(|_| rt.base_dir.clone());
-                    docs.join(format!("pagina_html_{}.pdf", chrono::Local::now().format("%Y%m%d_%H%M%S")))
+                    staging.join(format!(
+                        "pagina_html_{}.pdf",
+                        chrono::Local::now().format("%Y%m%d_%H%M%S")
+                    ))
                 }
-            });
+            }
+        };
         let engine_used = office::convert_html_to_pdf(&source, is_raw_html, &out, &rt.temp_dir)?;
         let output_bytes = fs::metadata(&out)?.len();
         let input_bytes = if is_raw_html {
@@ -584,15 +642,16 @@ pub async fn pdf_split(
     output_dir: Option<String>,
 ) -> PandoraResult<JobTelemetry> {
     let st = Arc::clone(&state.storage);
+    let rt = Arc::clone(&state.runtime);
     tokio::task::spawn_blocking(move || {
-        let out_ref = output_dir.as_deref().filter(|s| !s.trim().is_empty()).map(Path::new);
+        let dir = resolve_staged_dir(&rt, output_dir, "split")?;
         let job = pdf_engine::split_pdf(
             Path::new(&input_path),
             &mode,
             ranges.as_deref(),
             every_n,
             max_mb,
-            out_ref,
+            Some(&dir),
         )?;
         Ok(record_job(&st, job))
     })
@@ -608,9 +667,11 @@ pub async fn pdf_organize(
     output_path: Option<String>,
 ) -> PandoraResult<JobTelemetry> {
     let st = Arc::clone(&state.storage);
+    let rt = Arc::clone(&state.runtime);
     tokio::task::spawn_blocking(move || {
-        let out_ref = output_path.as_deref().filter(|s| !s.trim().is_empty()).map(Path::new);
-        let job = pdf_engine::organize_pdf(Path::new(&input_path), &specs, out_ref)?;
+        let src = Path::new(&input_path);
+        let target = resolve_staged_file(&rt, output_path, "organize", src, "_organizado", "pdf")?;
+        let job = pdf_engine::organize_pdf(src, &specs, Some(&target))?;
         Ok(record_job(&st, job))
     })
     .await
@@ -621,12 +682,27 @@ pub async fn pdf_organize(
 pub async fn pdf_compress(
     state: State<'_, AppState>,
     input_path: String,
-    options: PdfCompressOptions,
+    mut options: PdfCompressOptions,
 ) -> PandoraResult<JobTelemetry> {
     let rt = Arc::clone(&state.runtime);
     let st = Arc::clone(&state.storage);
     tokio::task::spawn_blocking(move || {
-        let job = pdf_engine::compress_pdf(Path::new(&input_path), &options, &rt)?;
+        let src = Path::new(&input_path);
+        let suffix = if options.preset == "pdfa" {
+            "_pdfa"
+        } else {
+            "_comprimido"
+        };
+        let target = resolve_staged_file(
+            &rt,
+            options.output_path.take(),
+            "compress",
+            src,
+            suffix,
+            "pdf",
+        )?;
+        options.output_path = Some(target.to_string_lossy().to_string());
+        let job = pdf_engine::compress_pdf(src, &options, &rt)?;
         Ok(record_job(&st, job))
     })
     .await
@@ -637,10 +713,24 @@ pub async fn pdf_compress(
 pub async fn pdf_from_images(
     state: State<'_, AppState>,
     image_paths: Vec<String>,
-    options: ImagesToPdfOptions,
+    mut options: ImagesToPdfOptions,
 ) -> PandoraResult<JobTelemetry> {
     let st = Arc::clone(&state.storage);
+    let rt = Arc::clone(&state.runtime);
     tokio::task::spawn_blocking(move || {
+        if options.output_path.trim().is_empty() {
+            let first = image_paths
+                .first()
+                .map(Path::new)
+                .unwrap_or_else(|| Path::new("imagens.jpg"));
+            let suffix = if options.scan_enhance {
+                "_digitalizado"
+            } else {
+                "_pdf"
+            };
+            let target = resolve_staged_file(&rt, None, "img_to_pdf", first, suffix, "pdf")?;
+            options.output_path = target.to_string_lossy().to_string();
+        }
         let job = pdf_engine::images_to_pdf(&image_paths, &options)?;
         Ok(record_job(&st, job))
     })
@@ -652,11 +742,13 @@ pub async fn pdf_from_images(
 pub async fn pdf_extract_images(
     state: State<'_, AppState>,
     input_path: String,
-    output_dir: String,
+    output_dir: Option<String>,
 ) -> PandoraResult<JobTelemetry> {
     let st = Arc::clone(&state.storage);
+    let rt = Arc::clone(&state.runtime);
     tokio::task::spawn_blocking(move || {
-        let job = pdf_engine::extract_pdf_images(Path::new(&input_path), Path::new(&output_dir))?;
+        let dir = resolve_staged_dir(&rt, output_dir, "extract_imgs")?;
+        let job = pdf_engine::extract_pdf_images(Path::new(&input_path), &dir)?;
         Ok(record_job(&st, job))
     })
     .await
@@ -681,11 +773,22 @@ pub async fn pdf_diff(file_a: String, file_b: String) -> PandoraResult<PdfDiffRe
 pub async fn pdf_stamp(
     state: State<'_, AppState>,
     input_path: String,
-    options: PdfStampOptions,
+    mut options: PdfStampOptions,
 ) -> PandoraResult<JobTelemetry> {
     let st = Arc::clone(&state.storage);
+    let rt = Arc::clone(&state.runtime);
     tokio::task::spawn_blocking(move || {
-        let job = pdf_engine::stamp_pdf(Path::new(&input_path), &options)?;
+        let src = Path::new(&input_path);
+        let target = resolve_staged_file(
+            &rt,
+            options.output_path.take(),
+            "stamp",
+            src,
+            "_carimbado",
+            "pdf",
+        )?;
+        options.output_path = Some(target.to_string_lossy().to_string());
+        let job = pdf_engine::stamp_pdf(src, &options)?;
         Ok(record_job(&st, job))
     })
     .await
@@ -700,9 +803,18 @@ pub async fn pdf_annotate(
     output_path: Option<String>,
 ) -> PandoraResult<JobTelemetry> {
     let st = Arc::clone(&state.storage);
+    let rt = Arc::clone(&state.runtime);
     tokio::task::spawn_blocking(move || {
-        let out_ref = output_path.as_deref().filter(|s| !s.trim().is_empty()).map(Path::new);
-        let job = pdf_engine::annotate_pdf(Path::new(&input_path), &overlays, out_ref)?;
+        let src = Path::new(&input_path);
+        let is_redaction_only = !overlays.is_empty()
+            && overlays.iter().all(|o| o.kind == "redaction");
+        let suffix = if is_redaction_only {
+            "_ocultado"
+        } else {
+            "_editado"
+        };
+        let target = resolve_staged_file(&rt, output_path, "annotate", src, suffix, "pdf")?;
+        let job = pdf_engine::annotate_pdf(src, &overlays, Some(&target))?;
         Ok(record_job(&st, job))
     })
     .await
@@ -743,23 +855,21 @@ pub async fn pdf_sign_document(
     let rt = Arc::clone(&state.runtime);
     let st = Arc::clone(&state.storage);
     tokio::task::spawn_blocking(move || {
+        let src = Path::new(&input_path);
         let cert_ref = cert_path
             .as_deref()
             .filter(|s| !s.trim().is_empty())
             .map(Path::new);
-        let out_ref = output_path
-            .as_deref()
-            .filter(|s| !s.trim().is_empty())
-            .map(Path::new);
+        let target = resolve_staged_file(&rt, output_path, "sign", src, "_assinado", "pdf")?;
         let job = pdf_engine::sign_pdf_document(
-            Path::new(&input_path),
+            src,
             &overlays,
             cert_ref,
             cert_password.as_deref(),
             cert_thumbprint.as_deref(),
             reason.as_deref(),
             location.as_deref(),
-            out_ref,
+            Some(&target),
             &rt,
         )?;
         Ok(record_job(&st, job))
@@ -779,12 +889,18 @@ pub async fn pdf_protect_unlock(
     let rt = Arc::clone(&state.runtime);
     let st = Arc::clone(&state.storage);
     tokio::task::spawn_blocking(move || {
-        let out_ref = output_path.as_deref().filter(|s| !s.trim().is_empty()).map(Path::new);
+        let src = Path::new(&input_path);
+        let suffix = if mode == "protect" {
+            "_protegido"
+        } else {
+            "_desbloqueado"
+        };
+        let target = resolve_staged_file(&rt, output_path, "protect", src, suffix, "pdf")?;
         let job = pdf_engine::protect_or_unlock_pdf(
-            Path::new(&input_path),
+            src,
             &mode,
             &password,
-            out_ref,
+            Some(&target),
             &rt,
         )?;
         Ok(record_job(&st, job))
@@ -805,14 +921,7 @@ pub async fn office_to_pdf(
         let started = std::time::Instant::now();
         let src = Path::new(&input_path);
         let input_bytes = fs::metadata(src)?.len();
-        let out = output_path
-            .filter(|s| !s.trim().is_empty())
-            .map(PathBuf::from)
-            .unwrap_or_else(|| {
-                let dir = src.parent().unwrap_or_else(|| Path::new("."));
-                let stem = src.file_stem().unwrap_or_default().to_string_lossy();
-                dir.join(format!("{}.pdf", stem))
-            });
+        let out = resolve_staged_file(&rt, output_path, "office_pdf", src, "", "pdf")?;
         let engine_used = office::convert_office_to_pdf(src, &out, &rt.modules_dir)?;
         let output_bytes = fs::metadata(&out)?.len();
         let job = JobTelemetry::build(
@@ -847,10 +956,13 @@ pub async fn image_inspect(path: String) -> PandoraResult<ImageInfo> {
 pub async fn image_process_batch(
     state: State<'_, AppState>,
     inputs: Vec<String>,
-    options: ImageProcessOptions,
+    mut options: ImageProcessOptions,
 ) -> PandoraResult<JobTelemetry> {
     let st = Arc::clone(&state.storage);
+    let rt = Arc::clone(&state.runtime);
     tokio::task::spawn_blocking(move || {
+        let dir = resolve_staged_dir(&rt, options.output_dir.take(), "images")?;
+        options.output_dir = Some(dir.to_string_lossy().to_string());
         let job = image_engine::process_images_batch(&inputs, &options)?;
         Ok(record_job(&st, job))
     })
@@ -873,11 +985,25 @@ pub async fn archive_inspect(path: String) -> PandoraResult<ArchiveInspectResult
 pub async fn archive_create(
     state: State<'_, AppState>,
     inputs: Vec<String>,
-    options: ArchiveCreateOptions,
+    mut options: ArchiveCreateOptions,
 ) -> PandoraResult<JobTelemetry> {
     let rt = Arc::clone(&state.runtime);
     let st = Arc::clone(&state.storage);
     tokio::task::spawn_blocking(move || {
+        if options.output_path.trim().is_empty() {
+            let first = inputs
+                .first()
+                .map(Path::new)
+                .unwrap_or_else(|| Path::new("arquivo"));
+            let ext = match options.format.as_str() {
+                "7z" => "7z",
+                "tar.gz" => "tar.gz",
+                _ => "zip",
+            };
+            let suffix = if inputs.len() > 1 { "_pacote" } else { "" };
+            let target = resolve_staged_file(&rt, None, "archive", first, suffix, ext)?;
+            options.output_path = target.to_string_lossy().to_string();
+        }
         let job = archive_engine::create_archive(&inputs, &options, &rt)?;
         Ok(record_job(&st, job))
     })
@@ -924,12 +1050,24 @@ pub async fn media_probe(
 pub async fn media_convert(
     state: State<'_, AppState>,
     input_path: String,
-    options: MediaConvertOptions,
+    mut options: MediaConvertOptions,
 ) -> PandoraResult<JobTelemetry> {
     let rt = Arc::clone(&state.runtime);
     let st = Arc::clone(&state.storage);
     tokio::task::spawn_blocking(move || {
-        let job = media_engine::convert_media(Path::new(&input_path), &options, &rt)?;
+        let src = Path::new(&input_path);
+        let ext = options.target_format.trim().trim_start_matches('.');
+        let ext = if ext.is_empty() { "mp4" } else { ext };
+        let target = resolve_staged_file(
+            &rt,
+            options.output_path.take(),
+            "media_conv",
+            src,
+            "_convertido",
+            ext,
+        )?;
+        options.output_path = Some(target.to_string_lossy().to_string());
+        let job = media_engine::convert_media(src, &options, &rt)?;
         Ok(record_job(&st, job))
     })
     .await
@@ -940,12 +1078,30 @@ pub async fn media_convert(
 pub async fn media_lossless(
     state: State<'_, AppState>,
     input_path: String,
-    options: LosslessMediaOptions,
+    mut options: LosslessMediaOptions,
 ) -> PandoraResult<JobTelemetry> {
     let rt = Arc::clone(&state.runtime);
     let st = Arc::clone(&state.storage);
     tokio::task::spawn_blocking(move || {
-        let job = media_engine::lossless_media_op(Path::new(&input_path), &options, &rt)?;
+        let src = Path::new(&input_path);
+        let orig_ext = src.extension().and_then(|e| e.to_str()).unwrap_or("mp4");
+        let (suffix, ext) = match options.operation.as_str() {
+            "trim" => ("_cortado", orig_ext),
+            "extract_audio" => ("_audio", "m4a"),
+            "remove_audio" => ("_mudo", orig_ext),
+            "rotate_90" | "rotate_180" | "rotate_270" => ("_girado", orig_ext),
+            _ => ("_editado", orig_ext),
+        };
+        let target = resolve_staged_file(
+            &rt,
+            options.output_path.take(),
+            "media_lossless",
+            src,
+            suffix,
+            ext,
+        )?;
+        options.output_path = Some(target.to_string_lossy().to_string());
+        let job = media_engine::lossless_media_op(src, &options, &rt)?;
         Ok(record_job(&st, job))
     })
     .await
@@ -965,14 +1121,15 @@ pub async fn media_to_gif(
     let rt = Arc::clone(&state.runtime);
     let st = Arc::clone(&state.storage);
     tokio::task::spawn_blocking(move || {
-        let out_ref = output_path.as_deref().filter(|s| !s.trim().is_empty()).map(Path::new);
+        let src = Path::new(&input_path);
+        let target = resolve_staged_file(&rt, output_path, "media_gif", src, "", "gif")?;
         let job = media_engine::video_to_gif(
-            Path::new(&input_path),
+            src,
             start_sec,
             duration_sec,
             fps,
             width,
-            out_ref,
+            Some(&target),
             &rt,
         )?;
         Ok(record_job(&st, job))
@@ -989,11 +1146,17 @@ pub async fn media_to_gif(
 pub async fn data_convert(
     state: State<'_, AppState>,
     input_path: String,
-    options: DataConvertOptions,
+    mut options: DataConvertOptions,
 ) -> PandoraResult<JobTelemetry> {
     let st = Arc::clone(&state.storage);
+    let rt = Arc::clone(&state.runtime);
     tokio::task::spawn_blocking(move || {
-        let job = data_engine::convert_data(Path::new(&input_path), &options)?;
+        let src = Path::new(&input_path);
+        let ext = options.target_format.trim().trim_start_matches('.');
+        let ext = if ext.is_empty() { "csv" } else { ext };
+        let target = resolve_staged_file(&rt, options.output_path.take(), "data_conv", src, "", ext)?;
+        options.output_path = Some(target.to_string_lossy().to_string());
+        let job = data_engine::convert_data(src, &options)?;
         Ok(record_job(&st, job))
     })
     .await
@@ -1007,9 +1170,10 @@ pub async fn privacy_scrub_metadata(
     output_dir: Option<String>,
 ) -> PandoraResult<JobTelemetry> {
     let st = Arc::clone(&state.storage);
+    let rt = Arc::clone(&state.runtime);
     tokio::task::spawn_blocking(move || {
-        let out_ref = output_dir.as_deref().filter(|s| !s.trim().is_empty()).map(Path::new);
-        let job = data_engine::scrub_metadata_batch(&inputs, out_ref)?;
+        let dir = resolve_staged_dir(&rt, output_dir, "privacy")?;
+        let job = data_engine::scrub_metadata_batch(&inputs, Some(&dir))?;
         Ok(record_job(&st, job))
     })
     .await
@@ -1107,12 +1271,13 @@ pub async fn run_recipe(
     state: State<'_, AppState>,
     recipe: Recipe,
     inputs: Vec<String>,
-    output_dir: String,
+    output_dir: Option<String>,
 ) -> PandoraResult<JobTelemetry> {
     let rt = Arc::clone(&state.runtime);
     let st = Arc::clone(&state.storage);
     tokio::task::spawn_blocking(move || {
-        let job = pipeline_engine::execute_recipe(&recipe, &inputs, Path::new(&output_dir), &rt)?;
+        let dir = resolve_staged_dir(&rt, output_dir, "recipe_out")?;
+        let job = pipeline_engine::execute_recipe(&recipe, &inputs, &dir, &rt)?;
         Ok(record_job(&st, job))
     })
     .await
