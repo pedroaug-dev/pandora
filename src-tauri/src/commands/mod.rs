@@ -274,17 +274,21 @@ pub async fn pdf_merge(
     output_path: Option<String>,
 ) -> PandoraResult<JobTelemetry> {
     let st = Arc::clone(&state.storage);
+    let rt = Arc::clone(&state.runtime);
     tokio::task::spawn_blocking(move || {
-        let target = output_path
+        let target = match output_path
             .filter(|s| !s.trim().is_empty())
             .map(PathBuf::from)
-            .unwrap_or_else(|| {
+        {
+            Some(path) => path,
+            None => {
                 let first = inputs.first().map(Path::new).unwrap_or_else(|| Path::new("."));
-                let dir = first.parent().unwrap_or_else(|| Path::new("."));
                 let stem = first.file_stem().unwrap_or_default().to_string_lossy();
                 let base = if stem.is_empty() { "documento" } else { &stem };
-                dir.join(format!("{}_unido.pdf", base))
-            });
+                let staging = rt.create_scoped_temp_dir("merge")?;
+                staging.join(format!("{}_unido.pdf", base))
+            }
+        };
         let job = pdf_engine::merge_pdfs(&inputs, &target)?;
         Ok(record_job(&st, job))
     })
