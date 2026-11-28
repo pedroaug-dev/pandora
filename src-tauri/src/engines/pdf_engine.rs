@@ -75,6 +75,22 @@ pub struct PdfStampOptions {
     pub watermark_opacity: f32,
     pub watermark_angle: f32,
     pub watermark_size: f32,
+    #[serde(default)]
+    pub watermark_x_norm: Option<f32>,
+    #[serde(default)]
+    pub watermark_y_norm: Option<f32>,
+    #[serde(default)]
+    pub watermark_color_hex: Option<String>,
+    #[serde(default)]
+    pub watermark_font_family: Option<String>, // "helvetica" | "times" | "courier"
+    #[serde(default)]
+    pub watermark_bold: Option<bool>,
+    #[serde(default)]
+    pub watermark_italic: Option<bool>,
+    #[serde(default)]
+    pub watermark_layer: Option<String>, // "behind" | "front"
+    #[serde(default)]
+    pub watermark_pages: Option<String>, // e.g. "1, 3-5" or None = all pages
     pub add_page_numbers: bool,
     pub page_number_format: Option<String>,
     pub page_number_position: Option<String>, // "bottom_center" | "bottom_right" | "bottom_left" | "top_right"
@@ -3814,12 +3830,49 @@ fn append_content_stream(doc: &mut Document, page_id: ObjectId, ops_bytes: Vec<u
     }
 }
 
+fn resolve_watermark_base_font(family: Option<&str>, bold: bool, italic: bool) -> &'static str {
+    match family.unwrap_or("helvetica").to_lowercase().as_str() {
+        "times" | "serif" => match (bold, italic) {
+            (true, true) => "Times-BoldItalic",
+            (true, false) => "Times-Bold",
+            (false, true) => "Times-Italic",
+            (false, false) => "Times-Roman",
+        },
+        "courier" | "mono" => match (bold, italic) {
+            (true, true) => "Courier-BoldOblique",
+            (true, false) => "Courier-Bold",
+            (false, true) => "Courier-Oblique",
+            (false, false) => "Courier",
+        },
+        _ => match (bold, italic) {
+            (true, true) => "Helvetica-BoldOblique",
+            (true, false) => "Helvetica-Bold",
+            (false, true) => "Helvetica-Oblique",
+            (false, false) => "Helvetica",
+        },
+    }
+}
+
 pub fn stamp_pdf(input_path: &Path, opts: &PdfStampOptions) -> PandoraResult<JobTelemetry> {
     let started = Instant::now();
     let input_bytes = fs::metadata(input_path)?.len();
     let mut doc = load_pdf_tolerant(input_path)?;
 
-    let font_id = doc.add_object(dictionary! {
+    let wm_bold = opts.watermark_bold.unwrap_or(true);
+    let wm_italic = opts.watermark_italic.unwrap_or(false);
+    let wm_base_font = resolve_watermark_base_font(
+        opts.watermark_font_family.as_deref(),
+        wm_bold,
+        wm_italic,
+    );
+
+    let wm_font_id = doc.add_object(dictionary! {
+        "Type" => "Font",
+        "Subtype" => "Type1",
+        "BaseFont" => wm_base_font,
+        "Encoding" => "WinAnsiEncoding",
+    });
+    let num_font_id = doc.add_object(dictionary! {
         "Type" => "Font",
         "Subtype" => "Type1",
         "BaseFont" => "Helvetica-Bold",
@@ -3827,14 +3880,43 @@ pub fn stamp_pdf(input_path: &Path, opts: &PdfStampOptions) -> PandoraResult<Job
     });
 
     let opacity = opts.watermark_opacity.clamp(0.05, 1.0);
+    let is_behind = opts
+        .watermark_layer
+        .as_deref()
+        .map(|l| l.eq_ignore_ascii_case("behind"))
+        .unwrap_or(false);
+    let blend_mode = if is_behind { "Multiply" } else { "Normal" };
+
     let gs_id = doc.add_object(dictionary! {
         "Type" => "ExtGState",
         "ca" => opacity,
         "CA" => opacity,
+        "BM" => blend_mode,
     });
+
+    let (wm_r, wm_g, wm_b) = parse_hex_rgb(
+        opts.watermark_color_hex.as_deref(),
+        (0.45, 0.45, 0.48),
+    );
+    let wm_x_norm = opts.watermark_x_norm.unwrap_or(0.5).clamp(0.02, 0.98);
+    let wm_y_norm = opts.watermark_y_norm.unwrap_or(0.5).clamp(0.02, 0.98);
 
     let pages: BTreeMap<u32, ObjectId> = doc.get_pages();
     let total_pages = pages.len();
+    let wm_page_set: Option<HashSet<u32>> = match opts
+        .watermark_pages
+        .as_deref()
+        .filter(|s| !s.trim().is_empty())
+    {
+        Some(expr) => Some(
+            parse_page_ranges(expr, total_pages as u32)?
+                .into_iter()
+                .flatten()
+                .collect(),
+        ),
+        None => None,
+    };
+
     let bates_start = opts.bates_start.unwrap_or(1);
     let bates_digits = opts.bates_digits.unwrap_or(5).clamp(3, 10);
     let pos = opts
@@ -3842,7 +3924,9 @@ pub fn stamp_pdf(input_path: &Path, opts: &PdfStampOptions) -> PandoraResult<Job
         .as_deref()
         .unwrap_or("bottom_center");
 
-    for (idx, (&_pnum, &page_id)) in pages.iter().enumerate() {
+    let mut wm_applied_pages = 0usize;
+
+    for (idx, (&pnum, &page_id)) in pages.iter().enumerate() {
         let (pw, ph, _) = get_page_box(&doc, page_id);
         let res_id = ensure_page_resources_dict(&mut doc, page_id);
 
@@ -3853,7 +3937,8 @@ pub fn stamp_pdf(input_path: &Path, opts: &PdfStampOptions) -> PandoraResult<Job
                 .and_then(|o| o.as_dict().ok())
                 .cloned()
                 .unwrap_or_default();
-            fonts.set("PandoraF1", Object::Reference(font_id));
+            fonts.set("PandoraWmF", Object::Reference(wm_font_id));
+            fonts.set("PandoraF1", Object::Reference(num_font_id));
             res_dict.set("Font", Object::Dictionary(fonts));
 
             let mut gstates = res_dict
@@ -3868,45 +3953,88 @@ pub fn stamp_pdf(input_path: &Path, opts: &PdfStampOptions) -> PandoraResult<Job
 
         let mut ops: Vec<Operation> = Vec::new();
 
-        if let Some(ref wm) = opts.watermark_text {
-            let trimmed = wm.trim();
-            if !trimmed.is_empty() {
-                let rad = opts.watermark_angle.to_radians();
-                let cos_a = rad.cos();
-                let sin_a = rad.sin();
-                let fsize = opts.watermark_size.clamp(12.0, 120.0);
-                let approx_w = trimmed.chars().count() as f32 * fsize * 0.52;
-                let cx = pw / 2.0 - (approx_w / 2.0) * cos_a;
-                let cy = ph / 2.0 - (approx_w / 2.0) * sin_a;
+        let apply_wm_here = wm_page_set
+            .as_ref()
+            .map(|set| set.contains(&pnum))
+            .unwrap_or(true);
 
-                ops.push(Operation::new("q", vec![]));
-                ops.push(Operation::new("gs", vec![Object::Name(b"PandoraGS".to_vec())]));
-                ops.push(Operation::new(
-                    "rg",
-                    vec![0.85f32.into(), 0.35f32.into(), 0.12f32.into()],
-                ));
-                ops.push(Operation::new("BT", vec![]));
-                ops.push(Operation::new(
-                    "Tf",
-                    vec![Object::Name(b"PandoraF1".to_vec()), fsize.into()],
-                ));
-                ops.push(Operation::new(
-                    "Tm",
-                    vec![
-                        cos_a.into(),
-                        sin_a.into(),
-                        (-sin_a).into(),
-                        cos_a.into(),
-                        cx.into(),
-                        cy.into(),
-                    ],
-                ));
-                ops.push(Operation::new(
-                    "Tj",
-                    vec![Object::string_literal(encode_pdf_winansi(trimmed))],
-                ));
-                ops.push(Operation::new("ET", vec![]));
-                ops.push(Operation::new("Q", vec![]));
+        if apply_wm_here {
+            if let Some(ref wm) = opts.watermark_text {
+                let lines: Vec<&str> = wm
+                    .lines()
+                    .map(str::trim)
+                    .filter(|l| !l.is_empty())
+                    .collect();
+                if !lines.is_empty() {
+                    wm_applied_pages += 1;
+                    // Negate CSS clockwise angle so PDF counter-clockwise rotation matches the live preview 1:1
+                    let rad = (-opts.watermark_angle).to_radians();
+                    let cos_a = rad.cos();
+                    let sin_a = rad.sin();
+                    let fsize = opts.watermark_size.clamp(12.0, 180.0);
+                    let char_factor = match opts
+                        .watermark_font_family
+                        .as_deref()
+                        .unwrap_or("helvetica")
+                        .to_lowercase()
+                        .as_str()
+                    {
+                        "courier" | "mono" => 0.60f32,
+                        "times" | "serif" => 0.49f32,
+                        _ => if wm_bold { 0.56f32 } else { 0.52f32 },
+                    };
+
+                    let center_x = wm_x_norm * pw;
+                    let center_y = (1.0 - wm_y_norm) * ph;
+                    let line_h = fsize * 1.18;
+                    let total_h = line_h * lines.len() as f32;
+
+                    ops.push(Operation::new("q", vec![]));
+                    ops.push(Operation::new("gs", vec![Object::Name(b"PandoraGS".to_vec())]));
+                    ops.push(Operation::new(
+                        "rg",
+                        vec![wm_r.into(), wm_g.into(), wm_b.into()],
+                    ));
+                    // Translate to (center_x, center_y) and rotate around center
+                    ops.push(Operation::new(
+                        "cm",
+                        vec![
+                            cos_a.into(),
+                            sin_a.into(),
+                            (-sin_a).into(),
+                            cos_a.into(),
+                            center_x.into(),
+                            center_y.into(),
+                        ],
+                    ));
+                    for (line_idx, line) in lines.iter().enumerate() {
+                        let approx_w = line.chars().count() as f32 * fsize * char_factor;
+                        let local_x = -approx_w / 2.0;
+                        let local_y = (total_h / 2.0) - (line_idx as f32 * line_h) - (fsize * 0.78);
+                        ops.push(Operation::new("BT", vec![]));
+                        ops.push(Operation::new(
+                            "Tf",
+                            vec![Object::Name(b"PandoraWmF".to_vec()), fsize.into()],
+                        ));
+                        ops.push(Operation::new(
+                            "Tm",
+                            vec![
+                                1.into(),
+                                0.into(),
+                                0.into(),
+                                1.into(),
+                                local_x.into(),
+                                local_y.into(),
+                            ],
+                        ));
+                        ops.push(Operation::new(
+                            "Tj",
+                            vec![Object::string_literal(encode_pdf_winansi(line))],
+                        ));
+                        ops.push(Operation::new("ET", vec![]));
+                    }
+                    ops.push(Operation::new("Q", vec![]));
+                }
             }
         }
 
@@ -3994,16 +4122,30 @@ pub fn stamp_pdf(input_path: &Path, opts: &PdfStampOptions) -> PandoraResult<Job
         .map_err(|e| PandoraError::Pdf(e.to_string()))?;
     let output_bytes = fs::metadata(&out_path)?.len();
 
+    let applied_count = if wm_applied_pages > 0 && !opts.add_page_numbers && opts.bates_prefix.is_none() {
+        wm_applied_pages
+    } else {
+        total_pages
+    };
+    let mut notes = Vec::new();
+    if wm_applied_pages > 0 {
+        notes.push(format!(
+            "Marca d'água {} • Fonte {}",
+            if is_behind { "atrás do conteúdo" } else { "à frente do conteúdo" },
+            wm_base_font
+        ));
+    }
+
     Ok(JobTelemetry::build(
         "pdf",
         "pdf_stamp",
-        format!("Aplicado em {} páginas", total_pages),
+        format!("Aplicado em {} página(s)", applied_count),
         vec![input_path.to_string_lossy().to_string()],
         vec![out_path.to_string_lossy().to_string()],
         input_bytes,
         output_bytes,
         started.elapsed().as_millis() as u64,
-        vec![],
+        notes,
     ))
 }
 
