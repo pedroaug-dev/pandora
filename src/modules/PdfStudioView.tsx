@@ -471,7 +471,10 @@ export const PdfStudioView: React.FC<PdfStudioViewProps> = ({
     };
   }, [orgFile]);
 
-  const runAction = async (fn: () => Promise<JobTelemetry>) => {
+  const runAction = async (
+    fn: () => Promise<JobTelemetry>,
+    options?: { stagedOnly?: boolean }
+  ) => {
     setBusy(true);
     setError(null);
     setJob(null);
@@ -479,7 +482,16 @@ export const PdfStudioView: React.FC<PdfStudioViewProps> = ({
     try {
       const res = await fn();
       setJob(res);
-      pushJobToast(res);
+      if (options?.stagedOnly) {
+        pushToast({
+          kind: "success",
+          title: res.title,
+          subtitle: "Pronto para pré-visualizar e baixar",
+          durationMs: res.duration_ms,
+        });
+      } else {
+        pushJobToast(res);
+      }
       onJobDone();
     } catch (e) {
       const msg = extractErrorMessage(e);
@@ -681,6 +693,8 @@ export const PdfStudioView: React.FC<PdfStudioViewProps> = ({
       <JobResultBanner
         job={job}
         error={error}
+        backLabel={tool === "merge" && job ? "Voltar" : undefined}
+        stagedDownloadOnly={tool === "merge"}
         onDismiss={() => {
           setJob(null);
           setError(null);
@@ -732,7 +746,7 @@ export const PdfStudioView: React.FC<PdfStudioViewProps> = ({
       )}
 
       {/* ==================== 1. JUNTAR PDF ==================== */}
-      {tool === "merge" && (
+      {tool === "merge" && !job && (
         <div className="space-y-4">
           <DropZoneCard
             title="Arquivos PDF para juntar"
@@ -742,51 +756,27 @@ export const PdfStudioView: React.FC<PdfStudioViewProps> = ({
             multiple
             reorderable
             filters={[{ name: "PDF", extensions: ["pdf"] }]}
-          />
-          <div className="flex flex-wrap items-center justify-end gap-2">
-            <button
-              type="button"
-              disabled={busy || mergeFiles.length < 2}
-              onClick={async () => {
-                setError(null);
-                try {
-                  const savePath = await pickSaveFile({
-                    title: "Salvar PDF unido como",
-                    defaultPath: siblingPdfPath(mergeFiles[0].path, "_unido"),
-                    filters: [{ name: "PDF", extensions: ["pdf"] }],
-                  });
-                  if (!savePath) return;
-                  await runAction(() =>
-                    api.pdfMerge(
-                      mergeFiles.map((f) => f.path),
-                      savePath
-                    )
-                  );
-                } catch (e) {
-                  setError(extractErrorMessage(e));
-                }
-              }}
-              className="btn-secondary inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs cursor-pointer"
-            >
-              Escolher pasta de destino...
-            </button>
-            <button
-              type="button"
-              disabled={busy || mergeFiles.length < 2}
-              onClick={() =>
-                runAction(() =>
-                  api.pdfMerge(
-                    mergeFiles.map((f) => f.path),
-                    null
+            headerActions={
+              <button
+                type="button"
+                disabled={busy || mergeFiles.length < 2}
+                onClick={() =>
+                  runAction(
+                    () =>
+                      api.pdfMerge(
+                        mergeFiles.map((f) => f.path),
+                        null
+                      ),
+                    { stagedOnly: true }
                   )
-                )
-              }
-              className="btn-primary inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs cursor-pointer"
-            >
-              {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <GitMerge className="w-4 h-4" />}
-              Juntar {mergeFiles.length} PDF(s)
-            </button>
-          </div>
+                }
+                className="btn-primary inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs cursor-pointer disabled:opacity-50"
+              >
+                {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <GitMerge className="w-3.5 h-3.5" />}
+                Juntar {mergeFiles.length} PDF(s)
+              </button>
+            }
+          />
         </div>
       )}
 
