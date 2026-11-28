@@ -765,6 +765,7 @@ try {
             None,
             Some("Aprovação contratual"),
             Some("Goiânia, BR"),
+            false,
             Some(&signed_out),
             &rt,
         )
