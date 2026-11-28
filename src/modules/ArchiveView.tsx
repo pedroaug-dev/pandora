@@ -173,7 +173,7 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
                   type="checkbox"
                   checked={semanticOptimize}
                   onChange={(e) => setSemanticOptimize(e.target.checked)}
-                  className="accent-orange-500 w-4 h-4"
+                  className="accent-orange-500"
                 />
                 <div>
                   <div className="font-semibold text-main">Otimização inteligente</div>
