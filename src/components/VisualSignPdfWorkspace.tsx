@@ -2,23 +2,32 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import * as pdfjsLib from "pdfjs-dist";
 import pdfjsWorker from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import {
+  AlignLeft,
+  AlignRight,
   Award,
+  Ban,
   Check,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  Crosshair,
   Eraser,
   Eye,
   EyeOff,
   FileKey2,
+  Image as ImageIcon,
   ImagePlus,
   Loader2,
   Maximize2,
   MonitorCheck,
+  Move,
   PenTool,
   RefreshCw,
   ShieldCheck,
+  SlidersHorizontal,
+  Sparkles,
   Trash2,
+  Type,
   Undo2,
   X,
   ZoomIn,
@@ -54,6 +63,51 @@ interface VisualSignPdfWorkspaceProps {
 }
 
 type SignPlacementKind = "drawn" | "cert_seal" | "drawn_and_cert";
+type CertPositionMode = "auto" | "custom";
+type AppearanceGraphicMode = "text" | "draw" | "image" | "none";
+type AppearanceTextAlign = "auto" | "left" | "right";
+
+interface SignatureAppearanceConfig {
+  graphicMode: AppearanceGraphicMode;
+  showName: boolean;
+  showDate: boolean;
+  showLocation: boolean;
+  showReason: boolean;
+  showDistinguishedName: boolean;
+  showLogo: boolean;
+  showLabels: boolean;
+  textAlign: AppearanceTextAlign;
+}
+
+const APPEARANCE_STORAGE_KEY = "pandora_sig_appearance_v1";
+
+const DEFAULT_APPEARANCE: SignatureAppearanceConfig = {
+  graphicMode: "text",
+  showName: true,
+  showDate: true,
+  showLocation: false,
+  showReason: false,
+  showDistinguishedName: false,
+  showLogo: false,
+  showLabels: true,
+  textAlign: "auto",
+};
+
+function loadSavedAppearance(): SignatureAppearanceConfig {
+  try {
+    const raw = localStorage.getItem(APPEARANCE_STORAGE_KEY);
+    if (!raw) return { ...DEFAULT_APPEARANCE };
+    const parsed = JSON.parse(raw) as Partial<SignatureAppearanceConfig>;
+    return { ...DEFAULT_APPEARANCE, ...parsed };
+  } catch {
+    return { ...DEFAULT_APPEARANCE };
+  }
+}
+
+/** Standard Adobe-style corporate signature dimensions in PDF points (~7.6cm x 2.3cm, ratio ~3.27:1). */
+const CERT_FIXED_PT_W = 216;
+const CERT_FIXED_PT_H = 66;
+const CERT_AUTO_MARGIN_PT = 22;
 
 interface SignPlacement {
   id: string;
@@ -66,6 +120,8 @@ interface SignPlacement {
   previewImageUrl: string;
   scopeMode: PageScopeMode;
   customPages: string;
+  /** True when automatically positioned at bottom-right (tracks page scope & fixed corporate dimensions). */
+  isAutoCert?: boolean;
 }
 
 interface StrokePath {
@@ -80,96 +136,256 @@ const PEN_COLORS = [
   { id: "red", label: "Vermelho", hex: "#b91c1c" },
 ];
 
-/**
- * Generates a crisp, high-DPI transparent PNG seal combining optional drawn signature + ICP-Brasil / A1 certificate info.
- */
-async function buildCertificateSealPng(
-  cert: CertificateInfo,
-  drawnDataUrl: string | null,
-  reason: string,
-  location: string
-): Promise<string> {
-  const canvas = document.createElement("canvas");
-  canvas.width = 960;
-  canvas.height = 300;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return drawnDataUrl ?? "";
+/** Formats timestamp matching Adobe Acrobat digital signature style: `2026.11.28 14:40:21 -03'00'`. */
+function formatAdobeSignatureDate(date: Date = new Date()): string {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const yyyy = date.getFullYear();
+  const mm = pad(date.getMonth() + 1);
+  const dd = pad(date.getDate());
+  const hh = pad(date.getHours());
+  const min = pad(date.getMinutes());
+  const ss = pad(date.getSeconds());
+  const tzMin = -date.getTimezoneOffset();
+  const sign = tzMin >= 0 ? "+" : "-";
+  const absTz = Math.abs(tzMin);
+  const tzH = pad(Math.floor(absTz / 60));
+  const tzM = pad(absTz % 60);
+  return `${yyyy}.${mm}.${dd} ${hh}:${min}:${ss} ${sign}${tzH}'${tzM}'`;
+}
 
-  // Clean translucent card with crisp accent border
-  ctx.fillStyle = "rgba(255, 255, 255, 0.94)";
-  ctx.strokeStyle = "#ea580c";
-  ctx.lineWidth = 4;
+/** Extracts clean display name from ICP-Brasil CN (`MARIA SILVA:12345678900` -> `MARIA SILVA`). */
+function extractCleanCertName(subjectCn: string): string {
+  const idx = subjectCn.indexOf(":");
+  if (idx > 2 && /^\d{8,14}$/.test(subjectCn.slice(idx + 1).trim())) {
+    return subjectCn.slice(0, idx).trim();
+  }
+  return subjectCn.trim();
+}
+
+function wrapCanvasText(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  maxWidth: number
+): string[] {
+  const words = text.trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return [];
+  const lines: string[] = [];
+  let current = words[0];
+  for (let i = 1; i < words.length; i++) {
+    const candidate = `${current} ${words[i]}`;
+    if (ctx.measureText(candidate).width <= maxWidth) {
+      current = candidate;
+    } else {
+      lines.push(current);
+      current = words[i];
+    }
+  }
+  lines.push(current);
+  return lines;
+}
+
+/** Draws a subtle Adobe-inspired corporate digital seal watermark in the center (when `showLogo` is enabled). */
+function drawCorporateWatermark(ctx: CanvasRenderingContext2D, w: number, h: number) {
+  ctx.save();
+  const cx = w * 0.48;
+  const cy = h * 0.5;
+  const r = h * 0.39;
+  ctx.strokeStyle = "rgba(180, 62, 42, 0.13)";
+  ctx.fillStyle = "rgba(180, 62, 42, 0.06)";
+  ctx.lineWidth = 10;
+
+  // Stylized shield / verification emblem
   ctx.beginPath();
-  ctx.roundRect(6, 6, canvas.width - 12, canvas.height - 12, 18);
+  ctx.moveTo(cx, cy - r);
+  ctx.lineTo(cx + r * 0.82, cy - r * 0.58);
+  ctx.lineTo(cx + r * 0.72, cy + r * 0.28);
+  ctx.quadraticCurveTo(cx + r * 0.42, cy + r * 0.82, cx, cy + r);
+  ctx.quadraticCurveTo(cx - r * 0.42, cy + r * 0.82, cx - r * 0.72, cy + r * 0.28);
+  ctx.lineTo(cx - r * 0.82, cy - r * 0.58);
+  ctx.closePath();
   ctx.fill();
   ctx.stroke();
 
-  // Left vertical accent bar
-  ctx.fillStyle = "#ea580c";
-  ctx.fillRect(6, 22, 12, canvas.height - 44);
+  // Checkmark inside shield
+  ctx.lineWidth = 14;
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  ctx.beginPath();
+  ctx.moveTo(cx - r * 0.34, cy + r * 0.02);
+  ctx.lineTo(cx - r * 0.06, cy + r * 0.32);
+  ctx.lineTo(cx + r * 0.38, cy - r * 0.26);
+  ctx.stroke();
+  ctx.restore();
+}
 
-  let textStartX = 44;
+/**
+ * Generates a crisp, 100%-transparent Adobe-style corporate digital signature PNG (`1080 x 330`).
+ * Supports all 4 graphic modes (Texto, Desenhar, Imagem, Nenhum), optional watermark logo,
+ * configurable fields (Nome, Data, Localização, Motivo, Nome distinto, Etiquetas) and text alignment.
+ */
+async function buildCorporateSignaturePng(
+  cert: CertificateInfo,
+  appearance: SignatureAppearanceConfig,
+  drawnDataUrl: string | null,
+  importedImgDataUrl: string | null,
+  reason: string,
+  location: string
+): Promise<string> {
+  const W = 1080;
+  const H = 330;
+  const canvas = document.createElement("canvas");
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return drawnDataUrl ?? "";
 
-  // Optional drawn rubric on the left half
-  if (drawnDataUrl) {
+  // 100% transparent background — blends cleanly over letterheads, contracts & slides
+  ctx.clearRect(0, 0, W, H);
+
+  if (appearance.showLogo) {
+    drawCorporateWatermark(ctx, W, H);
+  }
+
+  const cleanName = extractCleanCertName(cert.subject_cn);
+  const graphicSrc =
+    appearance.graphicMode === "draw"
+      ? drawnDataUrl
+      : appearance.graphicMode === "image"
+      ? importedImgDataUrl ?? drawnDataUrl
+      : null;
+
+  const hasLeftColumn =
+    appearance.graphicMode === "text" ||
+    ((appearance.graphicMode === "draw" || appearance.graphicMode === "image") && Boolean(graphicSrc));
+
+  const padX = 24;
+  const padY = 20;
+  const leftColW = hasLeftColumn ? Math.round(W * 0.45) : 0;
+  const gap = hasLeftColumn ? 28 : 0;
+
+  // --- LEFT COLUMN: Formal Display Name, Drawn Signature, or Imported Image ---
+  if (appearance.graphicMode === "text") {
+    const words = cleanName.split(/\s+/).filter(Boolean);
+    // Split gracefully across 2–3 balanced lines like Adobe Acrobat's default signature style
+    let displayLines: string[] = [];
+    if (words.length <= 1) {
+      displayLines = words;
+    } else if (words.length === 2) {
+      displayLines = words;
+    } else if (words.length === 3) {
+      displayLines = words;
+    } else {
+      const mid = Math.ceil(words.length / 2);
+      const firstHalf = words.slice(0, mid);
+      const secondHalf = words.slice(mid);
+      displayLines = [
+        firstHalf[0],
+        firstHalf.slice(1).join(" "),
+        secondHalf.join(" "),
+      ].filter(Boolean);
+    }
+
+    let fontSize = displayLines.length <= 2 ? 78 : 66;
+    ctx.fillStyle = "#111827";
+    while (fontSize > 32) {
+      ctx.font = `400 ${fontSize}px 'Segoe UI', Arial, sans-serif`;
+      const widest = Math.max(...displayLines.map((l) => ctx.measureText(l).width), 1);
+      const totalH = displayLines.length * (fontSize * 1.14);
+      if (widest <= leftColW - padX && totalH <= H - padY * 2) break;
+      fontSize -= 3;
+    }
+
+    const lineH = fontSize * 1.14;
+    const blockH = displayLines.length * lineH;
+    let y = (H - blockH) / 2 + fontSize * 0.84;
+    ctx.textAlign = "left";
+    ctx.fillStyle = "#111827";
+    for (const line of displayLines) {
+      ctx.fillText(line, padX, y, leftColW - padX);
+      y += lineH;
+    }
+  } else if (graphicSrc) {
     try {
       const img = await new Promise<HTMLImageElement>((resolve, reject) => {
         const i = new Image();
         i.onload = () => resolve(i);
         i.onerror = reject;
-        i.src = drawnDataUrl;
+        i.src = graphicSrc;
       });
-      const boxW = 340;
-      const boxH = 220;
+      const boxW = leftColW - padX * 1.5;
+      const boxH = H - padY * 2;
       const scale = Math.min(boxW / Math.max(1, img.width), boxH / Math.max(1, img.height));
       const dw = img.width * scale;
       const dh = img.height * scale;
-      ctx.drawImage(img, 36 + (boxW - dw) / 2, 40 + (boxH - dh) / 2, dw, dh);
-
-      // Subtle vertical divider
-      ctx.strokeStyle = "#e4e4e7";
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(392, 34);
-      ctx.lineTo(392, canvas.height - 34);
-      ctx.stroke();
-      textStartX = 418;
+      ctx.drawImage(img, padX + (boxW - dw) / 2, padY + (boxH - dh) / 2, dw, dh);
     } catch {
-      // Fallback to seal-only layout
+      // Skip broken graphic gracefully
     }
   }
 
-  const maxW = canvas.width - textStartX - 28;
-  const nowStr = new Date().toLocaleString("pt-BR");
+  // --- RIGHT COLUMN: Structured Formal Corporate Metadata ---
+  const rightX = padX + leftColW + gap;
+  const rightW = W - rightX - padX;
+  const entries: string[] = [];
 
-  ctx.fillStyle = "#c2410c";
-  ctx.font = "700 22px 'Segoe UI', Arial, sans-serif";
-  ctx.fillText("ASSINADO DIGITALMENTE (PAdES / PKCS#7)", textStartX, 58, maxW);
-
-  ctx.fillStyle = "#09090b";
-  ctx.font = "700 30px 'Segoe UI', Arial, sans-serif";
-  ctx.fillText(cert.subject_cn, textStartX, 108, maxW);
-
-  ctx.fillStyle = "#3f3f46";
-  ctx.font = "500 22px 'Segoe UI', Arial, sans-serif";
-  ctx.fillText(`Emissor: ${cert.issuer_cn}`, textStartX, 150, maxW);
-  ctx.fillText(`Data/Hora: ${nowStr}`, textStartX, 184, maxW);
-
-  const metaParts: string[] = [];
-  if (reason.trim()) metaParts.push(`Motivo: ${reason.trim()}`);
-  if (location.trim()) metaParts.push(`Local: ${location.trim()}`);
-  if (metaParts.length > 0) {
-    ctx.fillText(metaParts.join(" • "), textStartX, 218, maxW);
+  if (appearance.showName) {
+    entries.push(
+      appearance.showLabels
+        ? `Assinado de forma digital por ${cleanName}`
+        : cleanName
+    );
+  }
+  if (appearance.showDistinguishedName) {
+    const dn = `CN=${cert.subject_cn}, Emissor=${cert.issuer_cn}`;
+    entries.push(appearance.showLabels ? `DN: ${dn}` : dn);
+  }
+  if (appearance.showReason && reason.trim()) {
+    entries.push(appearance.showLabels ? `Motivo: ${reason.trim()}` : reason.trim());
+  }
+  if (appearance.showLocation && location.trim()) {
+    entries.push(appearance.showLabels ? `Local: ${location.trim()}` : location.trim());
+  }
+  if (appearance.showDate) {
+    const dt = formatAdobeSignatureDate();
+    entries.push(appearance.showLabels ? `Data: ${dt}` : dt);
   }
 
-  ctx.fillStyle = "#71717a";
-  ctx.font = "500 18px Consolas, monospace";
-  ctx.fillText(
-    `SHA-256: ${cert.thumbprint_sha256.slice(0, 28)}... • Validade: ${cert.valid_to}`,
-    textStartX,
-    258,
-    maxW
-  );
+  // Guarantee at least name + date if user unchecked everything
+  if (entries.length === 0) {
+    entries.push(cleanName);
+  }
+
+  // Auto-fit font size so all wrapped lines fit cleanly with generous legibility
+  let metaSize = hasLeftColumn ? 42 : 48;
+  let wrappedAll: string[] = [];
+  while (metaSize >= 20) {
+    ctx.font = `400 ${metaSize}px 'Segoe UI', Arial, sans-serif`;
+    const candidate: string[] = [];
+    for (const entry of entries) {
+      candidate.push(...wrapCanvasText(ctx, entry, rightW));
+    }
+    const lineH = metaSize * 1.24;
+    if (candidate.length * lineH <= H - padY * 2) {
+      wrappedAll = candidate;
+      break;
+    }
+    metaSize -= 2;
+    wrappedAll = candidate;
+  }
+
+  const lineH = metaSize * 1.24;
+  const totalH = wrappedAll.length * lineH;
+  let drawY = Math.max(padY + metaSize * 0.85, (H - totalH) / 2 + metaSize * 0.85);
+  const effectiveAlign = appearance.textAlign === "right" ? "right" : "left";
+  const anchorX = effectiveAlign === "right" ? rightX + rightW : rightX;
+
+  ctx.textAlign = effectiveAlign;
+  ctx.fillStyle = "#111827";
+  ctx.font = `400 ${metaSize}px 'Segoe UI', Arial, sans-serif`;
+  for (const line of wrappedAll) {
+    ctx.fillText(line, anchorX, drawY, rightW);
+    drawY += lineH;
+  }
 
   return canvas.toDataURL("image/png");
 }
@@ -288,6 +504,10 @@ export const VisualSignPdfWorkspace: React.FC<VisualSignPdfWorkspaceProps> = ({
   const [totalPages, setTotalPages] = useState(0);
   const [zoom, setZoom] = useState(1.0);
   const [pageImg, setPageImg] = useState<string | null>(null);
+  const [pagePts, setPagePts] = useState<{ width: number; height: number }>({
+    width: 595,
+    height: 842,
+  });
   const [loadingPage, setLoadingPage] = useState(false);
 
   // Drawn / imported signature state
@@ -295,10 +515,18 @@ export const VisualSignPdfWorkspace: React.FC<VisualSignPdfWorkspaceProps> = ({
   const [penColor, setPenColor] = useState(PEN_COLORS[0].hex);
   const [penWidth, setPenWidth] = useState(3.5);
   const [sigDataUrl, setSigDataUrl] = useState<string | null>(null);
+  const [importedImgDataUrl, setImportedImgDataUrl] = useState<string | null>(null);
   const [sigModalOpen, setSigModalOpen] = useState(false);
   const modalCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const inlineCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const activeStrokeRef = useRef<StrokePath | null>(null);
+
+  // Corporate Adobe-style appearance configuration (persisted in localStorage)
+  const [appearance, setAppearance] = useState<SignatureAppearanceConfig>(loadSavedAppearance);
+  const [appearanceModalOpen, setAppearanceModalOpen] = useState(false);
+  const [appearanceDraft, setAppearanceDraft] = useState<SignatureAppearanceConfig>(appearance);
+  const [appearanceDraftPreviewUrl, setAppearanceDraftPreviewUrl] = useState<string>("");
+  const [liveCertSealUrl, setLiveCertSealUrl] = useState<string>("");
 
   // Digital certificate (.pfx / .p12) state
   const [certPath, setCertPath] = useState<string>("");
@@ -342,12 +570,13 @@ export const VisualSignPdfWorkspace: React.FC<VisualSignPdfWorkspaceProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Placement mode & default page scope
+  // Placement mode, positioning mode (auto bottom-right vs custom), & default page scope
   const [placementKind, setPlacementKind] = useState<SignPlacementKind>("drawn");
+  const [certPositionMode, setCertPositionMode] = useState<CertPositionMode>("auto");
   const [defaultScope, setDefaultScope] = useState<PageScopeMode>("current");
   const [defaultCustomPages, setDefaultCustomPages] = useState("1");
 
-  // Demarcated areas + live drag marquee
+  // Demarcated areas + live drag marquee + drag-to-move existing signature box
   const [placements, setPlacements] = useState<SignPlacement[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
@@ -357,6 +586,28 @@ export const VisualSignPdfWorkspace: React.FC<VisualSignPdfWorkspaceProps> = ({
     curX: number;
     curY: number;
   } | null>(null);
+  const [moveDrag, setMoveDrag] = useState<{
+    id: string;
+    offsetX: number;
+    offsetY: number;
+  } | null>(null);
+
+  // Compute exact Adobe-standard fixed corporate dimensions normalized to current PDF page
+  const getCorporateFixedRect = (
+    pts: { width: number; height: number } = pagePts
+  ) => {
+    const pw = Math.max(200, pts.width);
+    const ph = Math.max(200, pts.height);
+    const wNorm = Math.min(0.42, Math.max(0.22, CERT_FIXED_PT_W / pw));
+    const actualPtW = wNorm * pw;
+    const actualPtH = actualPtW * (CERT_FIXED_PT_H / CERT_FIXED_PT_W);
+    const hNorm = Math.min(0.28, Math.max(0.055, actualPtH / ph));
+    const marginX = Math.min(0.05, CERT_AUTO_MARGIN_PT / pw);
+    const marginY = Math.min(0.06, CERT_AUTO_MARGIN_PT / ph);
+    const autoX = Math.max(0.02, 1 - wNorm - marginX);
+    const autoY = Math.max(0.02, 1 - hNorm - marginY);
+    return { wNorm, hNorm, autoX, autoY };
+  };
 
   // Job state
   const [busy, setBusy] = useState(false);
@@ -407,7 +658,7 @@ export const VisualSignPdfWorkspace: React.FC<VisualSignPdfWorkspaceProps> = ({
     };
   }, [activeFile?.path]);
 
-  // Render active page at crisp scale
+  // Render active page at crisp scale (including existing /FT /Sig appearance streams)
   useEffect(() => {
     let cancelled = false;
     async function render() {
@@ -417,6 +668,8 @@ export const VisualSignPdfWorkspace: React.FC<VisualSignPdfWorkspaceProps> = ({
         const clamped = Math.max(1, Math.min(totalPages, pageNum));
         const page = await pdfDoc.getPage(clamped);
         if (cancelled) return;
+        const baseVp = page.getViewport({ scale: 1.0 });
+        setPagePts({ width: baseVp.width, height: baseVp.height });
         const vp = page.getViewport({ scale: 1.35 });
         const canvas = document.createElement("canvas");
         canvas.width = Math.max(1, Math.round(vp.width));
@@ -425,7 +678,11 @@ export const VisualSignPdfWorkspace: React.FC<VisualSignPdfWorkspaceProps> = ({
         if (ctx) {
           ctx.fillStyle = "#ffffff";
           ctx.fillRect(0, 0, canvas.width, canvas.height);
-          await page.render({ canvasContext: ctx, viewport: vp }).promise;
+          await page.render({
+            canvasContext: ctx,
+            viewport: vp,
+            annotationMode: pdfjsLib.AnnotationMode.ENABLE,
+          }).promise;
           if (!cancelled) setPageImg(canvas.toDataURL("image/png"));
         }
       } catch (e) {
@@ -439,6 +696,115 @@ export const VisualSignPdfWorkspace: React.FC<VisualSignPdfWorkspaceProps> = ({
       cancelled = true;
     };
   }, [pdfDoc, pageNum, totalPages]);
+
+  // Keep live corporate transparent seal preview updated whenever cert / appearance / metadata changes
+  useEffect(() => {
+    let cancelled = false;
+    async function refreshLiveSeal() {
+      if (!certInfo) {
+        setLiveCertSealUrl("");
+        return;
+      }
+      const png = await buildCorporateSignaturePng(
+        certInfo,
+        appearance,
+        sigDataUrl,
+        importedImgDataUrl,
+        certReason,
+        certLocation
+      );
+      if (cancelled) return;
+      setLiveCertSealUrl(png);
+      // Live-update existing certificate placements on the page so changes reflect immediately!
+      setPlacements((prev) =>
+        prev.map((p) =>
+          p.kind === "cert_seal" || p.kind === "drawn_and_cert"
+            ? { ...p, previewImageUrl: png }
+            : p
+        )
+      );
+    }
+    refreshLiveSeal();
+    return () => {
+      cancelled = true;
+    };
+  }, [certInfo, appearance, sigDataUrl, importedImgDataUrl, certReason, certLocation]);
+
+  // Auto-place standardized fixed-size corporate signature at bottom-right when a certificate is selected in "auto" mode!
+  useEffect(() => {
+    if (!certInfo || !activeFile || totalPages === 0 || !liveCertSealUrl) return;
+    if (certPositionMode !== "auto") return;
+
+    const { wNorm, hNorm, autoX, autoY } = getCorporateFixedRect(pagePts);
+    setPlacements((prev) => {
+      const existingAuto = prev.find((p) => p.isAutoCert);
+      if (existingAuto) {
+        return prev.map((p) =>
+          p.isAutoCert
+            ? {
+                ...p,
+                xNorm: autoX,
+                yNorm: autoY,
+                wNorm,
+                hNorm,
+                previewImageUrl: liveCertSealUrl,
+              }
+            : p
+        );
+      }
+      const hasAnyCertPlacement = prev.some(
+        (p) => p.kind === "cert_seal" || p.kind === "drawn_and_cert"
+      );
+      if (hasAnyCertPlacement) return prev;
+
+      const autoId = `sig_auto_${Date.now()}`;
+      setSelectedId(autoId);
+      return [
+        ...prev,
+        {
+          id: autoId,
+          originPage: pageNum,
+          xNorm: autoX,
+          yNorm: autoY,
+          wNorm,
+          hNorm,
+          kind: "cert_seal",
+          previewImageUrl: liveCertSealUrl,
+          scopeMode: defaultScope,
+          customPages: defaultCustomPages || String(pageNum),
+          isAutoCert: true,
+        },
+      ];
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [certInfo?.thumbprint, activeFile?.path, totalPages, liveCertSealUrl, certPositionMode, pagePts.width, pagePts.height]);
+
+  // Keep appearance modal draft preview live
+  useEffect(() => {
+    if (!appearanceModalOpen || !certInfo) return;
+    let cancelled = false;
+    buildCorporateSignaturePng(
+      certInfo,
+      appearanceDraft,
+      sigDataUrl,
+      importedImgDataUrl,
+      certReason,
+      certLocation
+    ).then((url) => {
+      if (!cancelled) setAppearanceDraftPreviewUrl(url);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    appearanceModalOpen,
+    appearanceDraft,
+    certInfo,
+    sigDataUrl,
+    importedImgDataUrl,
+    certReason,
+    certLocation,
+  ]);
 
   // Keep modal canvas synced whenever opened or strokes change
   useEffect(() => {
@@ -517,7 +883,7 @@ export const VisualSignPdfWorkspace: React.FC<VisualSignPdfWorkspaceProps> = ({
     }
   };
 
-  const handleImportSignatureImage = async () => {
+  const handleImportSignatureImage = async (forAppearanceModal = false) => {
     const picked = await pickFiles({
       multiple: false,
       title: "Selecionar imagem da assinatura (PNG/JPG)",
@@ -527,16 +893,81 @@ export const VisualSignPdfWorkspace: React.FC<VisualSignPdfWorkspaceProps> = ({
     try {
       const b64 = await api.readFileBase64(picked[0]);
       const ext = picked[0].toLowerCase().endsWith(".png") ? "image/png" : "image/jpeg";
-      setSigDataUrl(`data:${ext};base64,${b64}`);
-      setStrokes([]);
+      const dataUrl = `data:${ext};base64,${b64}`;
+      setImportedImgDataUrl(dataUrl);
+      if (!forAppearanceModal) {
+        setSigDataUrl(dataUrl);
+        setStrokes([]);
+      } else {
+        setAppearanceDraft((prev) => ({ ...prev, graphicMode: "image" }));
+      }
       pushToast({
         kind: "success",
-        title: "Assinatura importada",
-        subtitle: "Clique e arraste no PDF para demarcar onde ela ficará.",
+        title: "Imagem importada",
+        subtitle: "Imagem pronta para uso na assinatura.",
       });
     } catch (e) {
       setError(extractErrorMessage(e));
     }
+  };
+
+  const openAppearanceModal = () => {
+    setAppearanceDraft({ ...appearance });
+    setAppearanceModalOpen(true);
+  };
+
+  const saveAppearanceModal = () => {
+    setAppearance({ ...appearanceDraft });
+    try {
+      localStorage.setItem(APPEARANCE_STORAGE_KEY, JSON.stringify(appearanceDraft));
+    } catch {
+      // ignore storage quota errors
+    }
+    setAppearanceModalOpen(false);
+  };
+
+  const applyAutoBottomRight = () => {
+    setCertPositionMode("auto");
+    if (!certInfo || !liveCertSealUrl) return;
+    const { wNorm, hNorm, autoX, autoY } = getCorporateFixedRect(pagePts);
+    setPlacements((prev) => {
+      const existing = prev.find((p) => p.kind === "cert_seal" || p.kind === "drawn_and_cert");
+      if (existing) {
+        setSelectedId(existing.id);
+        return prev.map((p) =>
+          p.id === existing.id
+            ? {
+                ...p,
+                originPage: pageNum,
+                xNorm: autoX,
+                yNorm: autoY,
+                wNorm,
+                hNorm,
+                previewImageUrl: liveCertSealUrl,
+                isAutoCert: true,
+              }
+            : p
+        );
+      }
+      const autoId = `sig_auto_${Date.now()}`;
+      setSelectedId(autoId);
+      return [
+        ...prev,
+        {
+          id: autoId,
+          originPage: pageNum,
+          xNorm: autoX,
+          yNorm: autoY,
+          wNorm,
+          hNorm,
+          kind: "cert_seal",
+          previewImageUrl: liveCertSealUrl,
+          scopeMode: defaultScope,
+          customPages: defaultCustomPages || String(pageNum),
+          isAutoCert: true,
+        },
+      ];
+    });
   };
 
   const handlePickCertificate = async () => {
@@ -558,7 +989,7 @@ export const VisualSignPdfWorkspace: React.FC<VisualSignPdfWorkspaceProps> = ({
     try {
       const info = await api.pdfInspectCertificate(certPath, certPassword);
       setCertInfo(info);
-      setPlacementKind(sigDataUrl ? "drawn_and_cert" : "cert_seal");
+      setPlacementKind("cert_seal");
       pushToast({
         kind: "success",
         title: "Certificado digital validado",
@@ -572,7 +1003,7 @@ export const VisualSignPdfWorkspace: React.FC<VisualSignPdfWorkspaceProps> = ({
     }
   };
 
-  // Interactive Click & Drag area demarcation directly on the PDF page
+  // Interactive Click & Drag area demarcation + drag-to-reposition directly on the PDF page
   const getStageNorm = (clientX: number, clientY: number) => {
     const el = stageRef.current;
     if (!el) return { x: 0, y: 0 };
@@ -583,19 +1014,85 @@ export const VisualSignPdfWorkspace: React.FC<VisualSignPdfWorkspaceProps> = ({
     };
   };
 
+  const isCertSigningMode = Boolean(certInfo) && placementKind !== "drawn";
+
   const handleStagePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
-    // Validate that the user has prepared either a signature or a validated certificate
+
+    if (isCertSigningMode && certInfo) {
+      // Corporate digital certificate mode: ALWAYS uses standardized Adobe fixed dimensions!
+      // Clicking anywhere on the page places (or moves) the standardized seal right there.
+      setError(null);
+      const pt = getStageNorm(e.clientX, e.clientY);
+      const { wNorm, hNorm } = getCorporateFixedRect(pagePts);
+      const x = Math.max(0.01, Math.min(1 - wNorm - 0.01, pt.x - wNorm / 2));
+      const y = Math.max(0.01, Math.min(1 - hNorm - 0.01, pt.y - hNorm / 2));
+      setCertPositionMode("custom");
+
+      const placeCert = async () => {
+        const sealUrl =
+          liveCertSealUrl ||
+          (await buildCorporateSignaturePng(
+            certInfo,
+            appearance,
+            sigDataUrl,
+            importedImgDataUrl,
+            certReason,
+            certLocation
+          ));
+        setPlacements((prev) => {
+          // Move existing certificate placement if there is already one on this page, or add a new one
+          const existing = prev.find(
+            (p) => (p.kind === "cert_seal" || p.kind === "drawn_and_cert") && p.isAutoCert
+          );
+          if (existing) {
+            setSelectedId(existing.id);
+            return prev.map((p) =>
+              p.id === existing.id
+                ? {
+                    ...p,
+                    originPage: pageNum,
+                    xNorm: x,
+                    yNorm: y,
+                    wNorm,
+                    hNorm,
+                    previewImageUrl: sealUrl,
+                    isAutoCert: false,
+                  }
+                : p
+            );
+          }
+          const id = `sig_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+          setSelectedId(id);
+          return [
+            ...prev,
+            {
+              id,
+              originPage: pageNum,
+              xNorm: x,
+              yNorm: y,
+              wNorm,
+              hNorm,
+              kind: "cert_seal",
+              previewImageUrl: sealUrl,
+              scopeMode: defaultScope,
+              customPages: defaultCustomPages || String(pageNum),
+              isAutoCert: false,
+            },
+          ];
+        });
+      };
+      void placeCert();
+      return;
+    }
+
+    // Drawn-only signature mode (without certificate): freehand area demarcation
     if (placementKind === "drawn" && !sigDataUrl) {
       setError("Desenhe (clique em Expandir) ou importe sua assinatura antes de demarcar a área no PDF.");
       return;
     }
     if ((placementKind === "cert_seal" || placementKind === "drawn_and_cert") && !certInfo) {
-      setError("Importe e valide um certificado digital (.pfx/.p12) antes de demarcar o selo do certificado.");
-      return;
-    }
-    if (placementKind === "drawn_and_cert" && !sigDataUrl) {
-      setError("Desenhe sua assinatura ou selecione 'Apenas selo do certificado'.");
+      setError("Selecione ou valide um certificado digital antes de demarcar a assinatura.");
       return;
     }
 
@@ -606,12 +1103,28 @@ export const VisualSignPdfWorkspace: React.FC<VisualSignPdfWorkspaceProps> = ({
   };
 
   const handleStagePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (moveDrag) {
+      const pt = getStageNorm(e.clientX, e.clientY);
+      setPlacements((prev) =>
+        prev.map((p) => {
+          if (p.id !== moveDrag.id) return p;
+          const nx = Math.max(0.005, Math.min(1 - p.wNorm - 0.005, pt.x - moveDrag.offsetX));
+          const ny = Math.max(0.005, Math.min(1 - p.hNorm - 0.005, pt.y - moveDrag.offsetY));
+          return { ...p, xNorm: nx, yNorm: ny, isAutoCert: false };
+        })
+      );
+      return;
+    }
     if (!dragBox) return;
     const pt = getStageNorm(e.clientX, e.clientY);
     setDragBox((prev) => (prev ? { ...prev, curX: pt.x, curY: pt.y } : null));
   };
 
   const handleStagePointerUp = async () => {
+    if (moveDrag) {
+      setMoveDrag(null);
+      return;
+    }
     if (!dragBox) return;
     const box = dragBox;
     setDragBox(null);
@@ -623,8 +1136,8 @@ export const VisualSignPdfWorkspace: React.FC<VisualSignPdfWorkspaceProps> = ({
 
     // If user performed a simple click instead of dragging, place a clean default rectangle centered on the click
     if (w < 0.025 && h < 0.015) {
-      w = placementKind === "drawn" ? 0.28 : 0.42;
-      h = placementKind === "drawn" ? 0.095 : 0.125;
+      w = 0.28;
+      h = 0.095;
       x = Math.max(0, Math.min(1 - w, box.startX - w / 2));
       y = Math.max(0, Math.min(1 - h, box.startY - h / 2));
     } else {
@@ -632,13 +1145,7 @@ export const VisualSignPdfWorkspace: React.FC<VisualSignPdfWorkspaceProps> = ({
       h = Math.max(0.03, Math.min(1 - y, h));
     }
 
-    let previewUrl = sigDataUrl ?? "";
-    if (placementKind === "cert_seal" && certInfo) {
-      previewUrl = await buildCertificateSealPng(certInfo, null, certReason, certLocation);
-    } else if (placementKind === "drawn_and_cert" && certInfo) {
-      previewUrl = await buildCertificateSealPng(certInfo, sigDataUrl, certReason, certLocation);
-    }
-
+    const previewUrl = sigDataUrl ?? "";
     const id = `sig_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
     const nextItem: SignPlacement = {
       id,
@@ -647,7 +1154,7 @@ export const VisualSignPdfWorkspace: React.FC<VisualSignPdfWorkspaceProps> = ({
       yNorm: y,
       wNorm: w,
       hNorm: h,
-      kind: placementKind,
+      kind: "drawn",
       previewImageUrl: previewUrl,
       scopeMode: defaultScope,
       customPages: defaultCustomPages || String(pageNum),
@@ -706,8 +1213,41 @@ export const VisualSignPdfWorkspace: React.FC<VisualSignPdfWorkspaceProps> = ({
     setError(null);
     setJob(null);
     try {
+      let effectivePlacements = placements;
+
+      // Safety net: if signing with a certificate and user has no demarcated area yet,
+      // automatically place the standardized Adobe-style corporate signature at bottom-right!
+      if (effectivePlacements.length === 0 && certInfo) {
+        const sealUrl =
+          liveCertSealUrl ||
+          (await buildCorporateSignaturePng(
+            certInfo,
+            appearance,
+            sigDataUrl,
+            importedImgDataUrl,
+            certReason,
+            certLocation
+          ));
+        const { wNorm, hNorm, autoX, autoY } = getCorporateFixedRect(pagePts);
+        effectivePlacements = [
+          {
+            id: `sig_auto_submit_${Date.now()}`,
+            originPage: pageNum,
+            xNorm: autoX,
+            yNorm: autoY,
+            wNorm,
+            hNorm,
+            kind: "cert_seal",
+            previewImageUrl: sealUrl,
+            scopeMode: defaultScope,
+            customPages: defaultCustomPages || String(pageNum),
+            isAutoCert: true,
+          },
+        ];
+      }
+
       const expandedOverlays: PdfVisualOverlay[] = [];
-      for (const pl of placements) {
+      for (const pl of effectivePlacements) {
         const targetPages = resolveScopePages(
           pl.scopeMode,
           pl.originPage,
@@ -827,7 +1367,11 @@ export const VisualSignPdfWorkspace: React.FC<VisualSignPdfWorkspaceProps> = ({
               </div>
 
               <span className="text-[11px] font-medium text-[var(--accent-text)]">
-                Clique e arraste na página para demarcar a área da assinatura
+                {isCertSigningMode
+                  ? certPositionMode === "auto"
+                    ? "Posição automática (canto inf. dir.) • Arraste a assinatura para ajustar"
+                    : "Clique na página ou arraste a assinatura (tamanho padrão corporativo)"
+                  : "Clique e arraste na página para demarcar a área da assinatura"}
               </span>
 
               <div className="flex items-center gap-1">
@@ -877,16 +1421,30 @@ export const VisualSignPdfWorkspace: React.FC<VisualSignPdfWorkspaceProps> = ({
                       className="w-full h-auto block pointer-events-none rounded-md"
                     />
 
-                    {/* Existing Demarcated Signature Areas on this page */}
+                    {/* Existing Demarcated Signature Areas on this page (draggable!) */}
                     {visibleOnPage.map(({ item, pages }) => {
                       const isSel = item.id === selectedPlacement?.id;
                       const isReplicated = item.originPage !== pageNum;
+                      const isMovingThis = moveDrag?.id === item.id;
                       return (
                         <div
                           key={item.id}
                           onPointerDown={(ev) => {
+                            if (ev.button !== 0) return;
                             ev.stopPropagation();
                             setSelectedId(item.id);
+                            if (stageRef.current) {
+                              stageRef.current.setPointerCapture(ev.pointerId);
+                            }
+                            const pt = getStageNorm(ev.clientX, ev.clientY);
+                            setMoveDrag({
+                              id: item.id,
+                              offsetX: pt.x - item.xNorm,
+                              offsetY: pt.y - item.yNorm,
+                            });
+                            if (item.isAutoCert) {
+                              setCertPositionMode("custom");
+                            }
                           }}
                           style={{
                             left: `${item.xNorm * 100}%`,
@@ -894,20 +1452,26 @@ export const VisualSignPdfWorkspace: React.FC<VisualSignPdfWorkspaceProps> = ({
                             width: `${item.wNorm * 100}%`,
                             height: `${item.hNorm * 100}%`,
                           }}
-                          className={`absolute rounded-md flex items-center justify-center transition group ${
+                          title="Arraste para reposicionar a assinatura"
+                          className={`absolute rounded flex items-center justify-center transition-colors group ${
+                            isMovingThis ? "cursor-grabbing" : "cursor-grab"
+                          } ${
                             isSel
-                              ? "ring-2 ring-orange-500 bg-orange-500/8 border border-orange-500"
-                              : "border-2 border-dashed border-orange-500/80 bg-orange-500/5 hover:bg-orange-500/10"
+                              ? "ring-1 ring-orange-500/90 border border-dashed border-orange-500/80 bg-transparent"
+                              : "border border-dashed border-zinc-500/50 hover:border-orange-500/80 bg-transparent"
                           }`}
                         >
                           <img
                             src={item.previewImageUrl}
                             alt="Assinatura demarcada"
                             draggable={false}
-                            className="w-full h-full object-contain pointer-events-none p-0.5"
+                            className="w-full h-full object-contain pointer-events-none"
                           />
-                          <span className="absolute -top-5 left-0 px-1.5 py-0.5 rounded bg-zinc-900/85 text-white text-[9px] font-semibold whitespace-nowrap pointer-events-none">
-                            {isReplicated
+                          <span className="absolute -top-5 left-0 px-1.5 py-0.5 rounded bg-zinc-900/85 text-white text-[9px] font-semibold whitespace-nowrap pointer-events-none inline-flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                            <Move className="w-2.5 h-2.5" />
+                            {item.isAutoCert
+                              ? "Padrão corporativo"
+                              : isReplicated
                               ? `Replicada (${pages.length} págs.)`
                               : pages.length > 1
                               ? `${pages.length} págs.`
@@ -921,7 +1485,7 @@ export const VisualSignPdfWorkspace: React.FC<VisualSignPdfWorkspaceProps> = ({
                               removePlacement(item.id);
                             }}
                             title="Remover esta área"
-                            className="absolute -top-2.5 -right-2.5 w-5 h-5 rounded-full bg-red-600 text-white flex items-center justify-center shadow hover:bg-red-700 cursor-pointer"
+                            className="absolute -top-2.5 -right-2.5 w-5 h-5 rounded-full bg-red-600 text-white flex items-center justify-center shadow hover:bg-red-700 cursor-pointer opacity-0 group-hover:opacity-100 transition-opacity"
                           >
                             <X className="w-3 h-3" />
                           </button>
@@ -929,7 +1493,7 @@ export const VisualSignPdfWorkspace: React.FC<VisualSignPdfWorkspaceProps> = ({
                       );
                     })}
 
-                    {/* Live Drag-to-Demarcate Marquee */}
+                    {/* Live Drag-to-Demarcate Marquee (drawn-only mode) */}
                     {dragBox && (
                       <div
                         style={{
@@ -1015,7 +1579,7 @@ export const VisualSignPdfWorkspace: React.FC<VisualSignPdfWorkspaceProps> = ({
 
               <button
                 type="button"
-                onClick={handleImportSignatureImage}
+                onClick={() => handleImportSignatureImage(false)}
                 className="btn-secondary w-full inline-flex items-center justify-center gap-1.5 py-1.5 rounded-xl text-[11px] cursor-pointer"
               >
                 <ImagePlus className="w-3.5 h-3.5 text-[var(--accent-icon)]" />
@@ -1111,10 +1675,11 @@ export const VisualSignPdfWorkspace: React.FC<VisualSignPdfWorkspaceProps> = ({
                             onClick={() => {
                               if (isSelected) {
                                 setCertInfo(null);
+                                setPlacements((prev) => prev.filter((p) => !p.isAutoCert));
                                 if (placementKind !== "drawn") setPlacementKind("drawn");
                               } else {
                                 setCertInfo(mc);
-                                setPlacementKind(sigDataUrl ? "drawn_and_cert" : "cert_seal");
+                                setPlacementKind("cert_seal");
                                 pushToast({
                                   kind: "success",
                                   title: "Certificado da máquina selecionado",
@@ -1228,7 +1793,7 @@ export const VisualSignPdfWorkspace: React.FC<VisualSignPdfWorkspaceProps> = ({
               )}
 
               {certInfo && (
-                <div className="surface-subtle rounded-xl p-3 space-y-2 text-[11px]">
+                <div className="surface-subtle rounded-xl p-3 space-y-2.5 text-[11px]">
                   <div className="flex items-start justify-between gap-2">
                     <div className="font-semibold text-main leading-tight break-words">
                       {certInfo.subject_cn}
@@ -1237,6 +1802,7 @@ export const VisualSignPdfWorkspace: React.FC<VisualSignPdfWorkspaceProps> = ({
                       type="button"
                       onClick={() => {
                         setCertInfo(null);
+                        setPlacements((prev) => prev.filter((p) => !p.isAutoCert));
                         if (placementKind !== "drawn") setPlacementKind("drawn");
                       }}
                       title="Desmarcar certificado"
@@ -1257,50 +1823,106 @@ export const VisualSignPdfWorkspace: React.FC<VisualSignPdfWorkspaceProps> = ({
                       Validade: {certInfo.valid_from} até {certInfo.valid_to}
                     </div>
                   </div>
-                  <div className="grid grid-cols-2 gap-1.5 pt-1">
-                    <input
-                      type="text"
-                      value={certReason}
-                      onChange={(e) => setCertReason(e.target.value)}
-                      placeholder="Motivo"
-                      className="field-input px-2 py-1 text-[11px]"
-                    />
-                    <input
-                      type="text"
-                      value={certLocation}
-                      onChange={(e) => setCertLocation(e.target.value)}
-                      placeholder="Local"
-                      className="field-input px-2 py-1 text-[11px]"
-                    />
+
+                  {/* Live Corporate Transparent Seal Preview + Customize Appearance Button (Adobe Style) */}
+                  {liveCertSealUrl && (
+                    <div className="space-y-1.5 pt-1 border-t border-subtle">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[10px] font-medium text-muted">
+                          Aparência da assinatura (fundo transparente)
+                        </span>
+                        <button
+                          type="button"
+                          onClick={openAppearanceModal}
+                          className="inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--accent-text)] hover:underline cursor-pointer"
+                        >
+                          <SlidersHorizontal className="w-3 h-3" />
+                          Personalizar
+                        </button>
+                      </div>
+                      <div
+                        onClick={openAppearanceModal}
+                        role="button"
+                        tabIndex={0}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" || e.key === " ") openAppearanceModal();
+                        }}
+                        title="Clique para personalizar a aparência da assinatura"
+                        style={{
+                          backgroundImage:
+                            "linear-gradient(45deg, #ececee 25%, transparent 25%), linear-gradient(-45deg, #ececee 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #ececee 75%), linear-gradient(-45deg, transparent 75%, #ececee 75%)",
+                          backgroundSize: "12px 12px",
+                          backgroundPosition: "0 0, 0 6px, 6px -6px, -6px 0px",
+                        }}
+                        className="w-full rounded-lg border border-subtle bg-white p-2 flex items-center justify-center cursor-pointer hover:border-orange-500 transition"
+                      >
+                        <img
+                          src={liveCertSealUrl}
+                          alt="Prévia da assinatura corporativa"
+                          className="w-full max-h-20 object-contain pointer-events-none"
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Position Mode: Automated Bottom-Right vs Custom Click/Drag (always fixed Adobe corporate size!) */}
+                  <div className="space-y-1.5 pt-1 border-t border-subtle">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[10px] font-medium text-muted">
+                        Posição na página (tamanho fixo corporativo):
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-1 text-[11px]">
+                      <button
+                        type="button"
+                        onClick={applyAutoBottomRight}
+                        className={`inline-flex items-center justify-center gap-1 py-1.5 px-2 rounded-lg cursor-pointer transition ${
+                          certPositionMode === "auto" ? "tab-btn-active" : "tab-btn"
+                        }`}
+                      >
+                        <Sparkles className="w-3 h-3 shrink-0" />
+                        Automática
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setCertPositionMode("custom")}
+                        className={`inline-flex items-center justify-center gap-1 py-1.5 px-2 rounded-lg cursor-pointer transition ${
+                          certPositionMode === "custom" ? "tab-btn-active" : "tab-btn"
+                        }`}
+                      >
+                        <Crosshair className="w-3 h-3 shrink-0" />
+                        Personalizada
+                      </button>
+                    </div>
                   </div>
                 </div>
               )}
 
-              {/* Placement visual style selector */}
+              {/* Mode Switcher: Corporate Certificate vs Freehand Drawn Signature */}
               <div className="space-y-1.5 pt-1 border-t border-subtle">
                 <div className="text-[11px] font-medium text-muted">
-                  O que aplicar na área demarcada:
+                  Modo de assinatura:
                 </div>
-                <div className="grid grid-cols-3 gap-1 text-[11px]">
-                  {(
-                    [
-                      ["drawn", "Desenho"],
-                      ["cert_seal", "Certificado"],
-                      ["drawn_and_cert", "Ambos"],
-                    ] as const
-                  ).map(([id, label]) => (
-                    <button
-                      key={id}
-                      type="button"
-                      disabled={id !== "drawn" && !certInfo}
-                      onClick={() => setPlacementKind(id)}
-                      className={`py-1.5 px-2 rounded-lg text-center cursor-pointer disabled:opacity-35 ${
-                        placementKind === id ? "tab-btn-active" : "tab-btn"
-                      }`}
-                    >
-                      {label}
-                    </button>
-                  ))}
+                <div className="grid grid-cols-2 gap-1 text-[11px]">
+                  <button
+                    type="button"
+                    disabled={!certInfo}
+                    onClick={() => setPlacementKind("cert_seal")}
+                    className={`py-1.5 px-2 rounded-lg text-center cursor-pointer disabled:opacity-35 ${
+                      placementKind !== "drawn" && certInfo ? "tab-btn-active" : "tab-btn"
+                    }`}
+                  >
+                    Certificado digital
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPlacementKind("drawn")}
+                    className={`py-1.5 px-2 rounded-lg text-center cursor-pointer ${
+                      placementKind === "drawn" ? "tab-btn-active" : "tab-btn"
+                    }`}
+                  >
+                    Desenho livre
+                  </button>
                 </div>
               </div>
             </div>
@@ -1574,6 +2196,267 @@ export const VisualSignPdfWorkspace: React.FC<VisualSignPdfWorkspaceProps> = ({
                     Confirmar assinatura
                   </button>
                 </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ==================== ADOBE-STYLE CUSTOMIZE SIGNATURE APPEARANCE MODAL ==================== */}
+      {appearanceModalOpen && certInfo && (
+        <div
+          onClick={() => setAppearanceModalOpen(false)}
+          className="fixed inset-0 z-40 bg-black/50 backdrop-blur-md flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="surface-elevated w-full max-w-2xl rounded-2xl shadow-2xl border border-[var(--border-strong)] overflow-hidden"
+          >
+            {/* Header */}
+            <div className="px-5 py-3.5 border-b border-subtle flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <SlidersHorizontal className="w-4 h-4 text-[var(--accent-icon)]" />
+                <h2 className="text-sm font-bold text-main">
+                  Personalizar a aparência da assinatura
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAppearanceModalOpen(false)}
+                className="p-1.5 rounded-lg text-muted hover:text-main cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4">
+              {/* Top 4 Graphic Tabs: Texto | Desenhar | Imagem | Nenhum (identical to Adobe Acrobat!) */}
+              <div className="flex items-center justify-center gap-2">
+                {(
+                  [
+                    ["text", "Texto", Type],
+                    ["draw", "Desenhar", PenTool],
+                    ["image", "Imagem", ImageIcon],
+                    ["none", "Nenhum", Ban],
+                  ] as const
+                ).map(([id, label, Icon]) => {
+                  const active = appearanceDraft.graphicMode === id;
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() =>
+                        setAppearanceDraft((prev) => ({ ...prev, graphicMode: id }))
+                      }
+                      className={`flex flex-col items-center gap-1 px-4 py-2 rounded-xl text-xs transition cursor-pointer border ${
+                        active
+                          ? "option-card-active text-[var(--accent-text)] font-semibold"
+                          : "surface-subtle border-transparent text-sub hover:text-main"
+                      }`}
+                    >
+                      <Icon className="w-4 h-4" />
+                      <span>{label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Live High-DPI Transparent Preview Stage */}
+              <div className="space-y-1.5">
+                <div
+                  style={{
+                    backgroundImage:
+                      "linear-gradient(45deg, #ececee 25%, transparent 25%), linear-gradient(-45deg, #ececee 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #ececee 75%), linear-gradient(-45deg, transparent 75%, #ececee 75%)",
+                    backgroundSize: "16px 16px",
+                    backgroundPosition: "0 0, 0 8px, 8px -8px, -8px 0px",
+                  }}
+                  className="w-full h-44 rounded-xl border border-[var(--border-strong)] bg-white flex items-center justify-center p-4 overflow-hidden"
+                >
+                  {appearanceDraftPreviewUrl ? (
+                    <img
+                      src={appearanceDraftPreviewUrl}
+                      alt="Prévia da assinatura corporativa"
+                      className="max-w-full max-h-full object-contain"
+                    />
+                  ) : (
+                    <Loader2 className="w-5 h-5 animate-spin text-[var(--accent-icon)]" />
+                  )}
+                </div>
+
+                {/* Contextual Quick Actions for Draw / Image */}
+                <div className="flex items-center justify-between text-xs min-h-[20px]">
+                  <span className="text-[11px] text-muted">
+                    Fundo 100% transparente • Tamanho corporativo fixo (padrão Adobe)
+                  </span>
+                  <div className="flex items-center gap-3">
+                    {appearanceDraft.graphicMode === "draw" && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => setSigModalOpen(true)}
+                          className="text-[var(--accent-text)] font-semibold hover:underline cursor-pointer"
+                        >
+                          {sigDataUrl ? "Redesenhar" : "Desenhar assinatura"}
+                        </button>
+                        {sigDataUrl && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setStrokes([]);
+                              setSigDataUrl(null);
+                            }}
+                            className="text-muted hover:text-red-600 cursor-pointer"
+                          >
+                            Limpar
+                          </button>
+                        )}
+                      </>
+                    )}
+                    {appearanceDraft.graphicMode === "image" && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => handleImportSignatureImage(true)}
+                          className="text-[var(--accent-text)] font-semibold hover:underline cursor-pointer"
+                        >
+                          Procurar
+                        </button>
+                        {(importedImgDataUrl || sigDataUrl) && (
+                          <button
+                            type="button"
+                            onClick={() => setImportedImgDataUrl(null)}
+                            className="text-muted hover:text-red-600 cursor-pointer"
+                          >
+                            Limpar
+                          </button>
+                        )}
+                      </>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {/* Lower Controls Grid: Incluir texto (left) + Direção do texto & Metadados (right) */}
+              <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 pt-2 border-t border-subtle text-xs">
+                <div className="sm:col-span-7 space-y-2.5">
+                  <div className="font-semibold text-main">Incluir texto</div>
+                  <div className="grid grid-cols-2 gap-x-4 gap-y-2.5 text-sub">
+                    {(
+                      [
+                        ["showName", "Nome"],
+                        ["showDistinguishedName", "Nome distinto"],
+                        ["showDate", "Data"],
+                        ["showLogo", "Logotipo"],
+                        ["showLocation", "Localização"],
+                        ["showLabels", "Etiquetas"],
+                        ["showReason", "Motivo"],
+                      ] as const
+                    ).map(([key, label]) => (
+                      <label
+                        key={key}
+                        className="inline-flex items-center gap-2 cursor-pointer select-none"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={appearanceDraft[key]}
+                          onChange={(e) =>
+                            setAppearanceDraft((prev) => ({
+                              ...prev,
+                              [key]: e.target.checked,
+                            }))
+                          }
+                        />
+                        <span>{label}</span>
+                      </label>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="sm:col-span-5 space-y-3">
+                  <div className="space-y-1.5">
+                    <div className="font-semibold text-main">Direção do texto</div>
+                    <div className="inline-flex items-center rounded-xl surface-subtle p-1 gap-1">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setAppearanceDraft((prev) => ({ ...prev, textAlign: "auto" }))
+                        }
+                        className={`px-2.5 py-1.5 rounded-lg text-[11px] cursor-pointer transition ${
+                          appearanceDraft.textAlign === "auto"
+                            ? "sunfox-gradient text-white font-semibold"
+                            : "text-sub hover:text-main"
+                        }`}
+                      >
+                        Automático
+                      </button>
+                      <button
+                        type="button"
+                        title="Alinhar à esquerda"
+                        onClick={() =>
+                          setAppearanceDraft((prev) => ({ ...prev, textAlign: "left" }))
+                        }
+                        className={`p-1.5 rounded-lg cursor-pointer transition ${
+                          appearanceDraft.textAlign === "left"
+                            ? "sunfox-gradient text-white"
+                            : "text-sub hover:text-main"
+                        }`}
+                      >
+                        <AlignLeft className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        title="Alinhar à direita"
+                        onClick={() =>
+                          setAppearanceDraft((prev) => ({ ...prev, textAlign: "right" }))
+                        }
+                        className={`p-1.5 rounded-lg cursor-pointer transition ${
+                          appearanceDraft.textAlign === "right"
+                            ? "sunfox-gradient text-white"
+                            : "text-sub hover:text-main"
+                        }`}
+                      >
+                        <AlignRight className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <div className="font-semibold text-main">Dados do certificado</div>
+                    <input
+                      type="text"
+                      value={certReason}
+                      onChange={(e) => setCertReason(e.target.value)}
+                      placeholder="Motivo (ex.: Aprovação / Despacho)"
+                      className="field-input w-full px-2.5 py-1.5 text-[11px]"
+                    />
+                    <input
+                      type="text"
+                      value={certLocation}
+                      onChange={(e) => setCertLocation(e.target.value)}
+                      placeholder="Localização (ex.: Prefeitura Municipal)"
+                      className="field-input w-full px-2.5 py-1.5 text-[11px]"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Footer */}
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-subtle">
+                <button
+                  type="button"
+                  onClick={() => setAppearanceModalOpen(false)}
+                  className="btn-secondary px-4 py-2 rounded-xl text-xs cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  onClick={saveAppearanceModal}
+                  className="btn-primary inline-flex items-center gap-1.5 px-5 py-2 rounded-xl text-xs cursor-pointer"
+                >
+                  <Check className="w-4 h-4" />
+                  Salvar
+                </button>
               </div>
             </div>
           </div>
