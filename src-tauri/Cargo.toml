@@ -1,6 +1,6 @@
 [package]
 name = "pandora"
-version = "2.0.1"
+version = "2.0.2"
 description = "Pandora — Corporate Document, PDF, Digital Signature, Compression & Media Suite for Windows 10 & 11"
 authors = ["Pedro Augusto Guimarães Santos"]
 license-file = "../LICENSE"

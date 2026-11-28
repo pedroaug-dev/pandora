@@ -2,6 +2,13 @@
 
 Todas as mudanças relevantes do **Pandora** são documentadas neste arquivo seguindo o formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
+## [2.0.2] - 2026-11-28
+
+### Changed
+- **Cabeçalho minimalista sem frases promocionais (`DashboardView` & `PdfStudioView`):** substituído o banner hero promocional da tela inicial por uma barra superior plana e direta (**Início**, telemetria discreta de hardware e atalho compacto **Buscar `Ctrl K`**), além de subtítulo objetivo na grade de ferramentas de PDF.
+
+---
+
 ## [2.0.1] - 2026-11-28
 
 ### Fixed

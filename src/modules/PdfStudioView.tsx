@@ -519,10 +519,10 @@ export const PdfStudioView: React.FC<PdfStudioViewProps> = ({
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div>
               <h1 className="text-xl font-bold text-main tracking-tight">
-                Todas as ferramentas de PDF
+                Ferramentas de PDF
               </h1>
-              <p className="text-xs text-sub mt-1">
-                31 ferramentas completas no formato direto que você conhece — rápidas, limpas e 100% offline.
+              <p className="text-xs text-sub mt-0.5">
+                31 ferramentas de organização, edição, conversão e assinatura
               </p>
             </div>
 
