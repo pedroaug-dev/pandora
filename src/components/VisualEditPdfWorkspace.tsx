@@ -475,17 +475,19 @@ export const VisualEditPdfWorkspace: React.FC<VisualEditPdfWorkspaceProps> = ({
         }}
       />
 
-      <DropZoneCard
-        title="Selecionar PDF para editar conteúdo"
-        subtitle="Adicione texto, marca-texto, caixas, corretivo branco, imagens ou anotações livres direto sobre a página"
-        files={files}
-        onChange={onChangeFiles}
-        multiple={false}
-        showPreview={false}
-        filters={[{ name: "PDF", extensions: ["pdf"] }]}
-      />
+      {!job && (
+        <>
+          <DropZoneCard
+            title="Selecionar PDF para editar conteúdo"
+            subtitle="Adicione texto, marca-texto, caixas, corretivo branco, imagens ou anotações livres direto sobre a página"
+            files={files}
+            onChange={onChangeFiles}
+            multiple={false}
+            showPreview={false}
+            filters={[{ name: "PDF", extensions: ["pdf"] }]}
+          />
 
-      {activeFile && (
+          {activeFile && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
           {/* LEFT: INTERACTIVE PDF CANVAS */}
           <div className="lg:col-span-8 surface-card rounded-2xl overflow-hidden">
@@ -1031,6 +1033,8 @@ export const VisualEditPdfWorkspace: React.FC<VisualEditPdfWorkspaceProps> = ({
             </div>
           </div>
         </div>
+          )}
+        </>
       )}
     </div>
   );

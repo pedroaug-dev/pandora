@@ -266,20 +266,22 @@ export const VisualRotatePdfWorkspace: React.FC<VisualRotatePdfWorkspaceProps> =
         }}
       />
 
-      <DropZoneCard
-        title="Selecionar um ou vários PDFs para girar"
-        subtitle="Veja cada página girando em tempo real antes de salvar"
-        files={files}
-        onChange={(next) => {
-          onChangeFiles(next);
-          if (next.length === 0) setPagesByFile({});
-        }}
-        multiple
-        showPreview={false}
-        filters={[{ name: "PDF", extensions: ["pdf"] }]}
-      />
+      {!job && (
+        <>
+          <DropZoneCard
+            title="Selecionar um ou vários PDFs para girar"
+            subtitle="Veja cada página girando em tempo real antes de salvar"
+            files={files}
+            onChange={(next) => {
+              onChangeFiles(next);
+              if (next.length === 0) setPagesByFile({});
+            }}
+            multiple
+            showPreview={false}
+            filters={[{ name: "PDF", extensions: ["pdf"] }]}
+          />
 
-      {/* Multi-file tabs when batching */}
+          {/* Multi-file tabs when batching */}
       {files.length > 1 && (
         <div className="flex flex-wrap items-center gap-1.5">
           {files.map((f, idx) => (
@@ -618,6 +620,8 @@ export const VisualRotatePdfWorkspace: React.FC<VisualRotatePdfWorkspaceProps> =
             )}
           </div>
         </div>
+          )}
+        </>
       )}
     </div>
   );
