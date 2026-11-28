@@ -159,15 +159,13 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
       <JobResultBanner job={job} error={error} onDismiss={() => { setJob(null); setError(null); }} />
 
       {tab === "create" ? (
-        <div className="space-y-4">
-          <DropZoneCard
-            title="Arquivos ou pastas"
-            files={files}
-            onChange={setFiles}
-            multiple
-            allowFolders
-          />
-
+        <DropZoneCard
+          title="Arquivos ou pastas"
+          files={files}
+          onChange={setFiles}
+          multiple
+          allowFolders
+        >
           <div className="surface-card rounded-xl p-4 space-y-4 text-xs">
             <div className="flex flex-wrap items-center justify-between gap-4 p-3 rounded-lg pill-accent">
               <label className="inline-flex items-center gap-2.5 cursor-pointer">
@@ -277,20 +275,18 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
               </button>
             </div>
           </div>
-        </div>
+        </DropZoneCard>
       ) : (
-        <div className="space-y-4">
-          <DropZoneCard
-            title="Selecionar arquivo compactado"
-            files={archiveFile}
-            onChange={(f) => {
-              setArchiveFile(f);
-              setInspectData(null);
-            }}
-            multiple={false}
-            filters={[{ name: "Compactados", extensions: ["zip", "7z", "gz", "tgz"] }]}
-          />
-
+        <DropZoneCard
+          title="Selecionar arquivo compactado"
+          files={archiveFile}
+          onChange={(f) => {
+            setArchiveFile(f);
+            setInspectData(null);
+          }}
+          multiple={false}
+          filters={[{ name: "Compactados", extensions: ["zip", "7z", "gz", "tgz"] }]}
+        >
           <div className="surface-card rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
             <input
               type="password"
@@ -339,7 +335,7 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
               </div>
             </div>
           )}
-        </div>
+        </DropZoneCard>
       )}
     </div>
   );

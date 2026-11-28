@@ -102,16 +102,15 @@ export const RecipesView: React.FC<RecipesViewProps> = ({ onJobDone }) => {
       </div>
 
       {activeRecipe && (
-        <div className="space-y-4">
-          <DropZoneCard
-            title={activeRecipe.name}
-            subtitle={`Formatos: ${activeRecipe.accepted_extensions.map((e) => "." + e).join(", ")}`}
-            files={files}
-            onChange={setFiles}
-            multiple
-            reorderable
-            filters={[{ name: activeRecipe.name, extensions: activeRecipe.accepted_extensions }]}
-          />
+        <DropZoneCard
+          title={activeRecipe.name}
+          subtitle={`Formatos: ${activeRecipe.accepted_extensions.map((e) => "." + e).join(", ")}`}
+          files={files}
+          onChange={setFiles}
+          multiple
+          reorderable
+          filters={[{ name: activeRecipe.name, extensions: activeRecipe.accepted_extensions }]}
+        >
           <div className="flex justify-end">
             <button
               type="button"
@@ -123,7 +122,7 @@ export const RecipesView: React.FC<RecipesViewProps> = ({ onJobDone }) => {
               Executar automação
             </button>
           </div>
-        </div>
+        </DropZoneCard>
       )}
     </div>
   );

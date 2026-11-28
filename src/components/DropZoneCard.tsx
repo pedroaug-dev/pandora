@@ -29,6 +29,8 @@ interface DropZoneCardProps {
   showPreview?: boolean;
   /** Optional primary action(s) rendered right beside "Adicionar mais" in the header so users never have to scroll past previews. */
   headerActions?: React.ReactNode;
+  /** Optional module controls/options rendered above the file preview so the preview always stays last. */
+  children?: React.ReactNode;
 }
 
 export const DropZoneCard: React.FC<DropZoneCardProps> = ({
@@ -42,6 +44,7 @@ export const DropZoneCard: React.FC<DropZoneCardProps> = ({
   reorderable = false,
   showPreview = true,
   headerActions,
+  children,
 }) => {
   const [dialogError, setDialogError] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
@@ -167,59 +170,70 @@ export const DropZoneCard: React.FC<DropZoneCardProps> = ({
   // Empty state: Inviting iLovePDF-inspired center drop stage with Sun Fox CTA
   if (files.length === 0) {
     return (
-      <div className="space-y-2.5">
-        {dialogError && (
-          <div className="px-3.5 py-2 rounded-xl banner-danger text-xs">{dialogError}</div>
-        )}
-        <div
-          className={`drop-stage rounded-2xl px-6 py-9 flex flex-col items-center justify-center text-center gap-3.5 ${
-            dragging ? "drop-stage-active" : ""
-          }`}
-        >
-          <div className="w-12 h-12 rounded-2xl pill-accent flex items-center justify-center">
-            <UploadCloud className="w-6 h-6 text-[var(--accent-icon)]" />
-          </div>
-          <div className="space-y-0.5 max-w-md">
-            <h3 className="text-[15px] font-semibold text-main">{title}</h3>
-            {subtitle && <p className="text-xs text-sub">{subtitle}</p>}
-          </div>
-          <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
-            <button
-              type="button"
-              onClick={handleAddFiles}
-              className="btn-primary inline-flex items-center gap-2 px-6 py-2.5 rounded-xl text-[13px] cursor-pointer"
-            >
-              <Plus className="w-4 h-4" />
-              {multiple ? "Selecionar arquivos" : "Selecionar arquivo"}
-            </button>
-            {allowFolders && (
+      <div className="space-y-4">
+        <div className="space-y-2.5">
+          {dialogError && (
+            <div className="px-3.5 py-2 rounded-xl banner-danger text-xs">{dialogError}</div>
+          )}
+          <div
+            className={`drop-stage rounded-2xl px-6 py-9 flex flex-col items-center justify-center text-center gap-3.5 ${
+              dragging ? "drop-stage-active" : ""
+            }`}
+          >
+            <div className="w-12 h-12 rounded-2xl pill-accent flex items-center justify-center">
+              <UploadCloud className="w-6 h-6 text-[var(--accent-icon)]" />
+            </div>
+            <div className="space-y-0.5 max-w-md">
+              <h3 className="text-[15px] font-semibold text-main">{title}</h3>
+              {subtitle && <p className="text-xs text-sub">{subtitle}</p>}
+            </div>
+            <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
               <button
                 type="button"
-                onClick={handleAddFolder}
-                className="btn-secondary inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-[13px] cursor-pointer"
+                onClick={handleAddFiles}
+                className="btn-primary inline-flex items-center gap-2 px-6 py-2.5 rounded-xl text-[13px] cursor-pointer"
               >
-                <FolderOpen className="w-4 h-4 text-[var(--accent-icon)]" />
-                Selecionar pasta
+                <Plus className="w-4 h-4" />
+                {multiple ? "Selecionar arquivos" : "Selecionar arquivo"}
               </button>
-            )}
+              {allowFolders && (
+                <button
+                  type="button"
+                  onClick={handleAddFolder}
+                  className="btn-secondary inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-[13px] cursor-pointer"
+                >
+                  <FolderOpen className="w-4 h-4 text-[var(--accent-icon)]" />
+                  Selecionar pasta
+                </button>
+              )}
+            </div>
+            <span className="text-[11px] text-muted">
+              {dragging
+                ? "Solte os arquivos aqui para adicionar"
+                : "ou arraste e solte os arquivos diretamente nesta área"}
+            </span>
           </div>
-          <span className="text-[11px] text-muted">
-            {dragging
-              ? "Solte os arquivos aqui para adicionar"
-              : "ou arraste e solte os arquivos diretamente nesta área"}
-          </span>
         </div>
+        {children}
       </div>
     );
   }
 
-  // Populated file list
+  // Populated file list: File queue -> Module controls (children) -> Preview LAST
+  const previewTarget =
+    showPreview && previewOpen
+      ? files[previewIdx] && !files[previewIdx].is_dir
+        ? files[previewIdx]
+        : files.find((f) => !f.is_dir) ?? null
+      : null;
+
   return (
-    <div
-      className={`surface-card rounded-2xl p-4 space-y-3 transition ${
-        dragging ? "ring-2 ring-orange-400" : ""
-      }`}
-    >
+    <div className="space-y-4">
+      <div
+        className={`surface-card rounded-2xl p-4 space-y-3 transition ${
+          dragging ? "ring-2 ring-orange-400" : ""
+        }`}
+      >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h3 className="text-[13px] font-semibold text-main">{title}</h3>
@@ -360,25 +374,22 @@ export const DropZoneCard: React.FC<DropZoneCardProps> = ({
           </div>
         </div>
       </div>
+      </div>
 
-      {showPreview && previewOpen && (() => {
-        const previewTarget = files[previewIdx] && !files[previewIdx].is_dir
-          ? files[previewIdx]
-          : files.find((f) => !f.is_dir);
-        if (!previewTarget) return null;
-        return (
-          <div className="pt-1">
-            <UniversalFilePreview
-              key={previewTarget.path}
-              filePath={previewTarget.path}
-              fileName={previewTarget.name}
-              sizeBytes={previewTarget.size_bytes}
-              badge="Prévia do arquivo enviado"
-              compactHeightClass="h-[78vh] min-h-[720px] max-h-[960px]"
-            />
-          </div>
-        );
-      })()}
+      {children}
+
+      {previewTarget && (
+        <div className="surface-card rounded-2xl p-3">
+          <UniversalFilePreview
+            key={previewTarget.path}
+            filePath={previewTarget.path}
+            fileName={previewTarget.name}
+            sizeBytes={previewTarget.size_bytes}
+            badge="Prévia do arquivo enviado"
+            compactHeightClass="h-[78vh] min-h-[720px] max-h-[960px]"
+          />
+        </div>
+      )}
     </div>
   );
 };
