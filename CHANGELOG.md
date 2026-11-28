@@ -2,6 +2,17 @@
 
 Todas as mudanças relevantes do **Pandora** são documentadas neste arquivo seguindo o formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
+## [1.11.0] - 2026-11-28
+
+### Added
+- **Marcas d'água com imagens, múltiplas caixas, páginas por caixa e Top 10 fontes (`VisualWatermarkPdfWorkspace` & `pdf_engine::stamp_pdf`):**
+  - **Marca d'água em imagem (PNG / JPG / WebP):** adicione logotipos, brasões ou carimbos com fundo transparente, redimensionando proporcionalmente pelo semicírculo Sun Fox, girando pela alça superior, ajustando opacidade e escolhendo camada (**Atrás do texto** × **À frente de tudo**).
+  - **Múltiplas caixas (adicionar e remover livremente):** botões **+ Texto** e **+ Imagem** permitem combinar várias marcas d'água no mesmo PDF, com lista clicável na barra lateral e remoção rápida tanto na lista quanto diretamente no canto superior direito da caixa selecionada na prévia.
+  - **Páginas independentes por caixa + sincronização opcional:** ao clicar em cada marca d'água você define suas próprias páginas (**Todas**, **Somente pág. X**, **Ímpares**, **Pares**, **Específicas**), ou pode marcar **"Usar as mesmas páginas para todas as marcas"** para manter todas sincronizadas.
+  - **Top 10 fontes mais usadas com fidelidade real no PDF:** **Arial**, **Calibri**, **Segoe UI**, **Times New Roman**, **Georgia**, **Verdana**, **Tahoma**, **Trebuchet MS**, **Garamond** e **Courier New** (com **Negrito**, **Itálico** e cor RGB livre), renderizadas em Hi-DPI transparente e deduplicadas por hash `blake3` no backend Rust para manter o PDF leve mesmo em documentos longos.
+
+---
+
 ## [1.10.0] - 2026-11-28
 
 ### Added
