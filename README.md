@@ -1,10 +1,14 @@
-# Pandora — Sun Fox Portable All-in-One Suite (Windows 10 & 11)
+<p align="center">
+  <img src="brand/pandora-banner.png" alt="Pandora — Corporate Document & Media Suite" width="640" />
+</p>
+
+# Pandora — Corporate Document & Media Suite (Windows 10 & 11)
 
 [![CI](https://github.com/pedroaug-dev/pandora/actions/workflows/ci.yml/badge.svg)](https://github.com/pedroaug-dev/pandora/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/tag/pedroaug-dev/pandora?label=release&color=ff7a18)](https://github.com/pedroaug-dev/pandora/tags)
-[![Platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011%20x64-0078D6)](https://github.com/pedroaug-dev/pandora)
-[![Stack](https://img.shields.io/badge/stack-Tauri%20v2%20%2B%20Rust%20%2B%20React%2019-f97316)](https://github.com/pedroaug-dev/pandora)
-[![License: MIT](https://img.shields.io/badge/license-MIT-22c55e.svg)](LICENSE)
+[![Release](https://img.shields.io/github/v/tag/pedroaug-dev/pandora?label=release&color=2563eb)](https://github.com/pedroaug-dev/pandora/tags)
+[![Platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011%20x64-0284c7)](https://github.com/pedroaug-dev/pandora)
+[![Stack](https://img.shields.io/badge/stack-Tauri%20v2%20%2B%20Rust%20%2B%20React%2019-1d4ed8)](https://github.com/pedroaug-dev/pandora)
+[![License: Proprietary](https://img.shields.io/badge/license-Proprietary%20%E2%80%94%20All%20Rights%20Reserved-0f172a.svg)](LICENSE)
 
 **Pandora** é uma workstation desktop nativa, 100% offline e portátil para **Windows 10 e Windows 11 (x64)** construída em **Tauri v2 + Rust + React 19 + TypeScript + Tailwind CSS v4**. Projetada para rodar diretamente de um **pendrive USB** (zero rastros) ou ser instalada offline com 1 clique sem exigir privilégios de administrador.
 
@@ -64,6 +68,8 @@ cd src-tauri && cargo test --lib
 .\scripts\build-portable-usb.ps1
 ```
 
-## Licença
+## Licença & Marca Registrada
 
-Distribuído sob a licença [MIT](LICENSE).
+**Copyright © 2026 Pedro Augusto Guimarães Santos. Todos os direitos reservados.**
+
+Este software é proprietário e comercial, protegido pelos termos de [LICENSE](LICENSE). A marca nominativa **Pandora**, o emblema **Pandora Horizon** e toda a identidade visual contida em [`brand/`](brand/) são de propriedade exclusiva do titular — consulte [TRADEMARK.md](TRADEMARK.md).
