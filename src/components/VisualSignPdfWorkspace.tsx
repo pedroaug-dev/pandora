@@ -2463,7 +2463,7 @@ export const VisualSignPdfWorkspace: React.FC<VisualSignPdfWorkspaceProps> = ({
                       type="text"
                       value={certLocation}
                       onChange={(e) => setCertLocation(e.target.value)}
-                      placeholder="Localização (ex.: Prefeitura Municipal)"
+                      placeholder="Localização (ex.: São Paulo, Brasil)"
                       className="field-input w-full px-2.5 py-1.5 text-[11px]"
                     />
                   </div>

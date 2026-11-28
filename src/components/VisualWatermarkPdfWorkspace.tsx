@@ -248,7 +248,7 @@ function renderTextWatermarkToPng(
 
 /**
  * Real-Time Multi-Watermark Studio (Text + Image):
- * - Add/remove unlimited Text and Image watermarks (logos, municipal coats of arms, stamps)
+ * - Add/remove unlimited Text and Image watermarks (logos, emblems, stamps)
  * - Per-watermark page scope OR optional global "Usar as mesmas páginas para todas" sync
  * - Top 10 most-used Windows/Office fonts rendered with 100% fidelity in the final PDF
  * - Direct in-preview manipulation: drag to move, top circular handle to rotate,
@@ -720,7 +720,7 @@ export const VisualWatermarkPdfWorkspace: React.FC<VisualWatermarkPdfWorkspacePr
         <>
           <DropZoneCard
             title="Selecionar PDF para aplicar marca d'água"
-            subtitle="Adicione textos (10 fontes principais) ou imagens (brasão/logo), edite posição, rotação, tamanho, camada e páginas em tempo real"
+            subtitle="Adicione textos (10 fontes principais) ou imagens (logotipo/carimbo), edite posição, rotação, tamanho, camada e páginas em tempo real"
             files={files}
             onChange={onChangeFiles}
             multiple={false}
@@ -1080,7 +1080,7 @@ export const VisualWatermarkPdfWorkspace: React.FC<VisualWatermarkPdfWorkspacePr
                             onChange={(e) =>
                               updateItem(selectedItem.id, { text: e.target.value })
                             }
-                            placeholder="Ex.: CONFIDENCIAL&#10;PREFEITURA MUNICIPAL"
+                            placeholder="Ex.: CONFIDENCIAL&#10;USO INTERNO"
                             className="field-input w-full px-3 py-2 text-xs resize-none"
                           />
                         </>
