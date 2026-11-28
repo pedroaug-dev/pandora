@@ -4,7 +4,6 @@ import pdfjsWorker from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import {
   ChevronLeft,
   ChevronRight,
-  FileText,
   Grid2X2,
   Loader2,
   Maximize2,
@@ -261,29 +260,12 @@ export const VisualRotatePdfWorkspace: React.FC<VisualRotatePdfWorkspaceProps> =
               onChangeFiles(next);
               if (next.length === 0) setPagesByFile({});
             }}
+            activeIndex={activeFileIdx}
+            onSelectFile={setActiveFileIdx}
             multiple
             showPreview={false}
             filters={[{ name: "PDF", extensions: ["pdf"] }]}
           />
-
-          {/* Multi-file tabs when batching */}
-      {files.length > 1 && (
-        <div className="flex flex-wrap items-center gap-1.5">
-          {files.map((f, idx) => (
-            <button
-              key={f.path}
-              type="button"
-              onClick={() => setActiveFileIdx(idx)}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs cursor-pointer ${
-                idx === activeFileIdx ? "tab-btn-active" : "tab-btn"
-              }`}
-            >
-              <FileText className="w-3.5 h-3.5" />
-              <span className="truncate max-w-[200px]">{f.name}</span>
-            </button>
-          ))}
-        </div>
-      )}
 
       {activeFile && (
         <div className="surface-card rounded-2xl overflow-hidden">

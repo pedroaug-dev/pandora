@@ -2,6 +2,13 @@
 
 Todas as mudanças relevantes do **Pandora** são documentadas neste arquivo seguindo o formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
+## [1.11.3] - 2026-11-28
+
+### Changed
+- **Girar PDF (`VisualRotatePdfWorkspace` & `DropZoneCard`):** removida a faixa redundante de botões de troca de arquivo abaixo do card; agora a alternância entre múltiplos PDFs acontece diretamente ao clicar no item dentro da lista **"Selecionar um ou vários PDFs para girar"** (com destaque visual e selo `Visualizando`).
+
+---
+
 ## [1.11.2] - 2026-11-28
 
 ### Changed
