@@ -2,6 +2,15 @@
 
 Todas as mudanças relevantes do **Pandora** são documentadas neste arquivo seguindo o formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
+## [1.4.3] - 2026-11-28
+
+### Fixed
+- **Conversões PDF ↔ Office 100% silenciosas (`platform/windows/office.rs`):**
+  - Implementado guarda RAII `ScopedWordPdfWarningGuard` que suprime temporariamente o aviso modal *"Agora o Word converterá o PDF para um documento do Word editável..."* (`HKCU\Software\Microsoft\Office\<ver>\Word\Options\DisableConvertPdfWarning = 1`) durante a conversão **PDF → Word** e restaura automaticamente a preferência original do usuário ao concluir.
+  - Desativados popups de macros (`AutomationSecurity = 3`), confirmação de conversão (`ConfirmConversions = false`), atualização de links no Excel (`AskToUpdateLinks = false`), alertas no PowerPoint (`DisplayAlerts = 1`) e adição aos arquivos recentes (`AddToRecentFiles = false`), com liberação limpa dos objetos COM em `finally`.
+
+---
+
 ## [1.4.2] - 2026-11-28
 
 ### Changed
