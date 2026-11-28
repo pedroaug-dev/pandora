@@ -40,7 +40,7 @@ export const JobResultBanner: React.FC<JobResultBannerProps> = ({
   error,
   onDismiss,
   showPreview = true,
-  backLabel,
+  backLabel = "Voltar",
   stagedDownloadOnly = false,
 }) => {
   const { pushToast } = useToasts();
