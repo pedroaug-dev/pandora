@@ -144,7 +144,7 @@ async function buildCertificateSealPng(
 
   ctx.fillStyle = "#c2410c";
   ctx.font = "700 22px 'Segoe UI', Arial, sans-serif";
-  ctx.fillText("ASSINADO DIGITALMENTE (CERTIFICADO A1)", textStartX, 58, maxW);
+  ctx.fillText("ASSINADO DIGITALMENTE (PAdES / PKCS#7)", textStartX, 58, maxW);
 
   ctx.fillStyle = "#09090b";
   ctx.font = "700 30px 'Segoe UI', Arial, sans-serif";
