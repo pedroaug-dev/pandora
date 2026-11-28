@@ -779,13 +779,15 @@ export const VisualEditPdfWorkspace: React.FC<VisualEditPdfWorkspaceProps> = ({
                             <X className="w-3 h-3" />
                           </button>
 
-                          {/* Resize handle (bottom-right) */}
+                          {/* Resize handle (bottom-right semicircle grip) */}
                           {isSel && (
                             <div
                               onPointerDown={(ev) => startItemTransform(ev, item, "resize")}
                               title="Arraste para redimensionar"
-                              className="absolute -bottom-1.5 -right-1.5 w-3.5 h-3.5 rounded-sm sunfox-gradient border border-white shadow cursor-nwse-resize z-10"
-                            />
+                              className="absolute -bottom-2 -right-2 w-5 h-5 flex items-center justify-center cursor-nwse-resize z-10 group"
+                            >
+                              <span className="block w-4 h-2 rounded-b-full -rotate-45 sunfox-gradient border border-white shadow-sm group-hover:scale-110 transition-transform" />
+                            </div>
                           )}
                         </div>
                       );
