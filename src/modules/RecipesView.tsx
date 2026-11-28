@@ -112,19 +112,18 @@ export const RecipesView: React.FC<RecipesViewProps> = ({ onJobDone }) => {
           multiple
           reorderable
           filters={[{ name: activeRecipe.name, extensions: activeRecipe.accepted_extensions }]}
-        >
-          <div className="flex justify-end">
+          headerActions={
             <button
               type="button"
               disabled={busy || files.length === 0}
               onClick={handleRunRecipe}
-              className="btn-primary inline-flex items-center gap-2 px-5 py-2 rounded-lg text-xs cursor-pointer"
+              className="btn-primary inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs cursor-pointer"
             >
-              {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Play className="w-4 h-4" />}
+              {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Play className="w-3.5 h-3.5" />}
               Executar automação
             </button>
-          </div>
-        </DropZoneCard>
+          }
+        />
       )}
         </>
       )}

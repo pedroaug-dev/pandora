@@ -2,6 +2,14 @@
 
 Todas as mudanças relevantes do **Pandora** são documentadas neste arquivo seguindo o formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
+## [1.4.1] - 2026-11-28
+
+### Changed
+- **Botões isolados de conversão/ação movidos para o cabeçalho ao lado de "Trocar arquivo" / "Adicionar mais":**
+  - Em **PDF para Word / PowerPoint / Excel / Markdown**, **Word / PowerPoint / Excel para PDF**, **Reparar PDF**, **Extrair texto de imagem (OCR)**, **Remover metadados** e **Automações**, os botões principais agora ficam integrados no cabeçalho do `DropZoneCard` ao lado de **Trocar arquivo / Adicionar mais**, eliminando botões flutuantes soltos acima da prévia.
+
+---
+
 ## [1.4.0] - 2026-11-28
 
 ### Added
