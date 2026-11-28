@@ -2,6 +2,17 @@
 
 Todas as mudanças relevantes do **Pandora** são documentadas neste arquivo seguindo o formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
+## [1.10.0] - 2026-11-28
+
+### Added
+- **Estúdio interativo de Marca d'água em tempo real (`VisualWatermarkPdfWorkspace` & `pdf_engine::stamp_pdf`):**
+  - **Atualização em tempo real (60fps) sobre a página do PDF:** qualquer alteração em texto (inclusive múltiplas linhas), posição, rotação, tamanho (`12 pt`–`180 pt`), opacidade (`5%`–`100%`), cor, fonte ou camada aparece instantaneamente na prévia em escala 1:1 com os pontos reais do PDF.
+  - **Edição direta dentro da pré-visualização:** arraste a marca d'água livremente para mover (com encaixe magnético no centro da página), gire pela alça circular superior (com atalho `Shift` de 15° em 15°) e redimensione o tamanho pela alça em **semicírculo Sun Fox** no canto inferior direito.
+  - **Camada Atrás do texto × À frente de tudo:** alterna entre **Atrás do texto** (PDF `/BM /Multiply` + `mix-blend-mode: multiply` na prévia — mantém o texto escuro do PDF nítido por cima sem sumir em fundos brancos) e **À frente de tudo** (`/BM /Normal`).
+  - **Cor e estilo da fonte personalizáveis:** paleta corporativa rápida + seletor livre de cor RGB (`<input type="color">`), 3 famílias tipográficas nativas PDF Base14 (**Helvetica**, **Times Serif**, **Courier Mono**) e estilos **Negrito** / **Itálico**, além de seleção de páginas (**Todas**, **Somente pág. X**, **Ímpares**, **Pares**, **Específicas**).
+
+---
+
 ## [1.9.0] - 2026-11-28
 
 ### Added
