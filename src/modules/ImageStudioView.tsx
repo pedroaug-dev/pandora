@@ -151,6 +151,8 @@ export const ImageStudioView: React.FC<ImageStudioViewProps> = ({
 
       <JobResultBanner job={job} error={error} onDismiss={() => { setJob(null); setError(null); }} />
 
+      {!job && (
+        <>
       <div className="flex flex-wrap gap-1.5">
         {[
           ["whatsapp", "Envio leve"],
@@ -324,6 +326,8 @@ export const ImageStudioView: React.FC<ImageStudioViewProps> = ({
         </div>
       </div>
       </DropZoneCard>
+        </>
+      )}
     </div>
   );
 };

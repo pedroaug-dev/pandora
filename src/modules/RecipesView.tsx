@@ -65,6 +65,8 @@ export const RecipesView: React.FC<RecipesViewProps> = ({ onJobDone }) => {
 
       <JobResultBanner job={job} error={error} onDismiss={() => { setJob(null); setError(null); }} />
 
+      {!job && (
+        <>
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
         {recipes.map((r) => (
           <button
@@ -123,6 +125,8 @@ export const RecipesView: React.FC<RecipesViewProps> = ({ onJobDone }) => {
             </button>
           </div>
         </DropZoneCard>
+      )}
+        </>
       )}
     </div>
   );
