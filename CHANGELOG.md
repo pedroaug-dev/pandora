@@ -2,6 +2,13 @@
 
 Todas as mudanças relevantes do **Pandora** são documentadas neste arquivo seguindo o formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
+## [1.11.1] - 2026-11-28
+
+### Changed
+- **Seletor de cor da Marca d'água (`VisualWatermarkPdfWorkspace`):** substituído o botão `"Outra cor"` por um círculo colorido em degradê arco-íris (`conic-gradient`) no mesmo padrão dos demais botões de cor, com anel laranja de destaque quando uma cor personalizada estiver ativa.
+
+---
+
 ## [1.11.0] - 2026-11-28
 
 ### Added

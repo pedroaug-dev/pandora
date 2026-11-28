@@ -1,6 +1,6 @@
 [package]
 name = "pandora"
-version = "1.11.0"
+version = "1.11.1"
 description = "Pandora — Sun Fox Portable Universal File, PDF, Compression & Media Workstation for Windows 10 & 11"
 authors = ["Pandora Suite"]
 edition = "2021"
