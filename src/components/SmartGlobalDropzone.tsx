@@ -245,7 +245,7 @@ export const SmartGlobalDropzone: React.FC<SmartGlobalDropzoneProps> = ({
 
   return (
     <div className="space-y-3">
-      {files.length === 0 ? (
+      {!job && (files.length === 0 ? (
         <div
           className={`drop-stage rounded-2xl px-6 py-7 flex flex-col md:flex-row items-center justify-between gap-5 ${
             dragging ? "drop-stage-active" : ""
@@ -406,7 +406,7 @@ export const SmartGlobalDropzone: React.FC<SmartGlobalDropzoneProps> = ({
             ))}
           </div>
         </div>
-      )}
+      ))}
 
       {progress && (
         <BatchProgressBar

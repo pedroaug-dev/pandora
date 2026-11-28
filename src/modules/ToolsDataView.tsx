@@ -163,6 +163,8 @@ export const ToolsDataView: React.FC<ToolsDataViewProps> = ({
 
       <JobResultBanner job={job} error={error} onDismiss={() => { setJob(null); setError(null); }} />
 
+      {!job && (
+        <>
       {tab === "data" && (
         <DropZoneCard
           title="Converter CSV, Excel, JSON ou YAML"
@@ -661,6 +663,8 @@ export const ToolsDataView: React.FC<ToolsDataViewProps> = ({
             )}
           </div>
         </div>
+      )}
+        </>
       )}
     </div>
   );

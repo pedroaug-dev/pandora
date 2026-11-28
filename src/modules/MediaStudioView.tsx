@@ -133,6 +133,7 @@ export const MediaStudioView: React.FC<MediaStudioViewProps> = ({
 
       <JobResultBanner job={job} error={error} onDismiss={() => { setJob(null); setError(null); }} />
 
+      {!job && (
       <DropZoneCard
         title="Arquivo de vídeo ou áudio"
         files={files}
@@ -454,6 +455,7 @@ export const MediaStudioView: React.FC<MediaStudioViewProps> = ({
         </div>
       )}
       </DropZoneCard>
+      )}
     </div>
   );
 };

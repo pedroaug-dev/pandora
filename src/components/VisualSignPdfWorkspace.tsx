@@ -776,17 +776,19 @@ export const VisualSignPdfWorkspace: React.FC<VisualSignPdfWorkspaceProps> = ({
         }}
       />
 
-      <DropZoneCard
-        title="Selecionar PDF para assinar"
-        subtitle="Desenhe sua assinatura em tela expandida, importe certificado digital (.pfx/.p12) e demarque a área no PDF"
-        files={files}
-        onChange={onChangeFiles}
-        multiple={false}
-        showPreview={false}
-        filters={[{ name: "PDF", extensions: ["pdf"] }]}
-      />
+      {!job && (
+        <>
+          <DropZoneCard
+            title="Selecionar PDF para assinar"
+            subtitle="Desenhe sua assinatura em tela expandida, importe certificado digital (.pfx/.p12) e demarque a área no PDF"
+            files={files}
+            onChange={onChangeFiles}
+            multiple={false}
+            showPreview={false}
+            filters={[{ name: "PDF", extensions: ["pdf"] }]}
+          />
 
-      {activeFile && (
+          {activeFile && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
           {/* ==================== LEFT: INTERACTIVE PDF PAGE WITH DRAG-TO-DEMARCATE ==================== */}
           <div className="lg:col-span-8 surface-card rounded-2xl overflow-hidden">
@@ -1598,6 +1600,8 @@ export const VisualSignPdfWorkspace: React.FC<VisualSignPdfWorkspaceProps> = ({
             </div>
           </div>
         </div>
+      )}
+        </>
       )}
     </div>
   );

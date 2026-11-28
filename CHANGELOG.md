@@ -2,6 +2,15 @@
 
 Todas as mudanças relevantes do **Pandora** são documentadas neste arquivo seguindo o formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
+## [1.3.0] - 2026-11-28
+
+### Changed
+- **Tela de resultado exclusiva com botão ← Voltar em todos os módulos:**
+  - `JobResultBanner` agora exibe o botão **← Voltar** por padrão em todas as operações concluídas.
+  - Em **Editar PDF** (`VisualEditPdfWorkspace`), **Ocultar LGPD** (`VisualRedactPdfWorkspace`), **Assinar PDF** (`VisualSignPdfWorkspace`), **Girar PDF** (`VisualRotatePdfWorkspace`), todas as ferramentas do **PDF Studio** (`PdfStudioView`), **Compactar/Extrair** (`ArchiveView`), **Imagens** (`ImageStudioView`), **Vídeo e Áudio** (`MediaStudioView`), **Utilitários** (`ToolsDataView`), **Automações** (`RecipesView`) e **Dropzone Inteligente** (`SmartGlobalDropzone`), a seção de seleção/edição é ocultada ao concluir o processamento para exibir apenas o resultado limpo com prévia, download e botão **← Voltar**.
+
+---
+
 ## [1.2.1] - 2026-11-28
 
 ### Changed
