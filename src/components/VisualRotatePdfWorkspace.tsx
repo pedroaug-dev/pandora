@@ -4,7 +4,6 @@ import pdfjsWorker from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import {
   ChevronLeft,
   ChevronRight,
-  Download,
   FileText,
   Grid2X2,
   Loader2,
@@ -14,7 +13,7 @@ import {
   Undo2,
 } from "lucide-react";
 import type { FileEntryInfo, JobTelemetry } from "@/types/pandora";
-import { api, extractErrorMessage, pickSaveFile } from "@/services/tauriApi";
+import { api, extractErrorMessage } from "@/services/tauriApi";
 import { useToasts } from "@/context/ToastContext";
 import { DropZoneCard } from "@/components/DropZoneCard";
 import { JobResultBanner } from "@/components/JobResultBanner";
@@ -199,18 +198,8 @@ export const VisualRotatePdfWorkspace: React.FC<VisualRotatePdfWorkspaceProps> =
     [activePages]
   );
 
-  const handleSave = async (choosePath: boolean) => {
+  const handleSave = async () => {
     if (!activeFile || activePages.length === 0) return;
-    let customPath: string | null = null;
-    if (choosePath && files.length === 1) {
-      const stem = activeFile.name.replace(/\.pdf$/i, "");
-      customPath = await pickSaveFile({
-        title: "Salvar PDF girado como",
-        defaultPath: `${stem}_girado.pdf`,
-        filters: [{ name: "PDF", extensions: ["pdf"] }],
-      });
-      if (!customPath) return;
-    }
 
     setBusy(true);
     setError(null);
@@ -220,17 +209,13 @@ export const VisualRotatePdfWorkspace: React.FC<VisualRotatePdfWorkspaceProps> =
       for (const f of files) {
         const list = pagesByFile[f.path];
         if (list && list.length > 0) {
-          const outTarget =
-            files.length === 1 && customPath
-              ? customPath
-              : f.path.replace(/\.pdf$/i, "_girado.pdf");
           lastRes = await api.pdfOrganize(
             f.path,
             list.map((p) => ({
               page_number: p.pageNumber,
               rotate_delta: normDeg(p.visualDeg),
             })),
-            outTarget
+            null
           );
         } else {
           // Unopened extra file in batch inherits the dominant rotation from active file
@@ -370,21 +355,10 @@ export const VisualRotatePdfWorkspace: React.FC<VisualRotatePdfWorkspaceProps> =
                   </button>
                 </div>
 
-                {files.length === 1 && (
-                  <button
-                    type="button"
-                    disabled={busy || activePages.length === 0}
-                    onClick={() => handleSave(true)}
-                    className="btn-secondary inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs cursor-pointer"
-                  >
-                    <Download className="w-3.5 h-3.5 text-[var(--accent-icon)]" />
-                    Salvar como...
-                  </button>
-                )}
                 <button
                   type="button"
                   disabled={busy || activePages.length === 0}
-                  onClick={() => handleSave(false)}
+                  onClick={handleSave}
                   className="btn-primary inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs cursor-pointer"
                 >
                   {busy ? (
@@ -392,7 +366,7 @@ export const VisualRotatePdfWorkspace: React.FC<VisualRotatePdfWorkspaceProps> =
                   ) : (
                     <RotateCw className="w-4 h-4" />
                   )}
-                  Confirmar e salvar
+                  Aplicar rotação
                 </button>
               </div>
             </div>

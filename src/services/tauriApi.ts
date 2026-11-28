@@ -162,8 +162,8 @@ export const api = {
     format: "jpg" | "png";
     outputDir?: string | null;
   }) => invoke<JobTelemetry>("pdf_save_rendered_pages", args),
-  pdfExtractImages: (inputPath: string, outputDir: string) =>
-    invoke<JobTelemetry>("pdf_extract_images", { inputPath, outputDir }),
+  pdfExtractImages: (inputPath: string, outputDir?: string | null) =>
+    invoke<JobTelemetry>("pdf_extract_images", { inputPath, outputDir: outputDir ?? null }),
   pdfExtractText: (inputPath: string) => invoke<string[]>("pdf_extract_text", { inputPath }),
   pdfToWord: (inputPath: string, outputPath?: string | null) =>
     invoke<JobTelemetry>("pdf_to_word", { inputPath, outputPath: outputPath ?? null }),
@@ -289,6 +289,6 @@ export const api = {
   ocrClipboard: (language?: string | null) => invoke<OcrResult>("ocr_clipboard", { language }),
 
   // Recipes
-  runRecipe: (recipe: Recipe, inputs: string[], outputDir: string) =>
-    invoke<JobTelemetry>("run_recipe", { recipe, inputs, outputDir }),
+  runRecipe: (recipe: Recipe, inputs: string[], outputDir?: string | null) =>
+    invoke<JobTelemetry>("run_recipe", { recipe, inputs, outputDir: outputDir ?? null }),
 };

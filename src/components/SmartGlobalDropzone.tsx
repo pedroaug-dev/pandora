@@ -26,16 +26,6 @@ interface SmartGlobalDropzoneProps {
   onJobDone: () => void;
 }
 
-function siblingPath(firstPath: string, suffix: string, ext: string): string {
-  const norm = firstPath.replace(/\//g, "\\");
-  const idx = norm.lastIndexOf("\\");
-  const dir = idx >= 0 ? norm.slice(0, idx) : "";
-  const file = idx >= 0 ? norm.slice(idx + 1) : norm;
-  const dot = file.lastIndexOf(".");
-  const stem = dot > 0 ? file.slice(0, dot) : file;
-  return dir ? `${dir}\\${stem}${suffix}.${ext}` : `${stem}${suffix}.${ext}`;
-}
-
 export const SmartGlobalDropzone: React.FC<SmartGlobalDropzoneProps> = ({
   onHandoffToTool,
   onJobDone,
@@ -186,7 +176,7 @@ export const SmartGlobalDropzone: React.FC<SmartGlobalDropzoneProps> = ({
             margin_mm: 8,
             jpeg_quality: 86,
             scan_enhance: false,
-            output_path: siblingPath(files[0].path, "_pdf", "pdf"),
+            output_path: "",
           });
           break;
 
@@ -224,7 +214,7 @@ export const SmartGlobalDropzone: React.FC<SmartGlobalDropzoneProps> = ({
             semantic_optimize: true,
             semantic_jpeg_quality: 82,
             split_volume_mb: null,
-            output_path: siblingPath(files[0].path, "_pandora", "zip"),
+            output_path: "",
           });
           break;
       }

@@ -4,7 +4,6 @@ import pdfjsWorker from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import {
   ChevronLeft,
   ChevronRight,
-  Download,
   EyeOff,
   Loader2,
   ShieldAlert,
@@ -14,7 +13,7 @@ import {
   ZoomOut,
 } from "lucide-react";
 import type { FileEntryInfo, JobTelemetry, PdfVisualOverlay } from "@/types/pandora";
-import { api, extractErrorMessage, pickSaveFile } from "@/services/tauriApi";
+import { api, extractErrorMessage } from "@/services/tauriApi";
 import { useToasts } from "@/context/ToastContext";
 import { DropZoneCard } from "@/components/DropZoneCard";
 import { JobResultBanner } from "@/components/JobResultBanner";
@@ -227,18 +226,8 @@ export const VisualRedactPdfWorkspace: React.FC<VisualRedactPdfWorkspaceProps> =
 
   const selectedBox = boxes.find((b) => b.id === selectedId) ?? boxes[boxes.length - 1] ?? null;
 
-  const handleSave = async (choosePath: boolean) => {
+  const handleSave = async () => {
     if (!activeFile || boxes.length === 0) return;
-    let customOut: string | null = null;
-    if (choosePath) {
-      const stem = activeFile.name.replace(/\.pdf$/i, "");
-      customOut = await pickSaveFile({
-        title: "Salvar PDF ocultado (LGPD) como",
-        defaultPath: `${stem}_lgpd.pdf`,
-        filters: [{ name: "PDF", extensions: ["pdf"] }],
-      });
-      if (!customOut) return;
-    }
 
     setBusy(true);
     setError(null);
@@ -261,11 +250,7 @@ export const VisualRedactPdfWorkspace: React.FC<VisualRedactPdfWorkspaceProps> =
           });
         }
       }
-      const res = await api.pdfAnnotate(
-        activeFile.path,
-        overlays,
-        customOut ?? activeFile.path.replace(/\.pdf$/i, "_ocultado.pdf")
-      );
+      const res = await api.pdfAnnotate(activeFile.path, overlays, null);
       setJob(res);
       pushJobToast(res);
       onJobDone();
@@ -550,20 +535,11 @@ export const VisualRedactPdfWorkspace: React.FC<VisualRedactPdfWorkspaceProps> =
               <button
                 type="button"
                 disabled={busy || boxes.length === 0}
-                onClick={() => handleSave(false)}
+                onClick={handleSave}
                 className="btn-primary w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl text-xs cursor-pointer"
               >
                 {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <EyeOff className="w-4 h-4" />}
-                Aplicar tarjas e salvar PDF
-              </button>
-              <button
-                type="button"
-                disabled={busy || boxes.length === 0}
-                onClick={() => handleSave(true)}
-                className="btn-secondary w-full inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-xs cursor-pointer"
-              >
-                <Download className="w-3.5 h-3.5 text-[var(--accent-icon)]" />
-                Salvar como...
+                Aplicar tarjas no PDF
               </button>
             </div>
           </div>
