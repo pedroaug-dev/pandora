@@ -84,7 +84,7 @@ pub struct PdfWatermarkItem {
     pub pages: Option<String>, // None = all pages, or "1, 3-5"
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct PdfStampOptions {
     pub watermark_text: Option<String>,
     pub watermark_opacity: f32,
@@ -287,37 +287,51 @@ fn load_pdf_tolerant(path: &Path) -> PandoraResult<Document> {
     Ok(doc)
 }
 
-fn get_page_box(doc: &Document, page_id: ObjectId) -> (f32, f32, i64) {
+/// Returns `(x0, y0, width, height, normalized_rotation_deg)` for a PDF page,
+/// properly inheriting both `/MediaBox` and `/Rotate` from ancestor `/Pages` nodes (ISO 32000-1 Table 30).
+fn get_page_box_full(doc: &Document, page_id: ObjectId) -> (f32, f32, f32, f32, i64) {
+    let mut x0 = 0.0f32;
+    let mut y0 = 0.0f32;
     let mut width = 595.0f32;
     let mut height = 842.0f32;
-    let mut rotation = 0i64;
+    let mut rotation: Option<i64> = None;
+    let mut found_box = false;
 
     if let Ok(dict) = doc.get_dictionary(page_id) {
-        if let Ok(rot) = dict.get(b"Rotate").and_then(|o| o.as_i64()) {
-            rotation = rot;
-        }
         let mut current = Some(dict);
         while let Some(d) = current {
-            if let Ok(mb) = d
-                .get(b"MediaBox")
-                .and_then(|o| doc.dereference(o))
-                .map(|(_, o)| o)
-            {
-                if let Ok(arr) = mb.as_array() {
-                    if arr.len() >= 4 {
-                        let vals: Vec<f32> = arr
-                            .iter()
-                            .map(|o| match o {
-                                Object::Real(r) => *r,
-                                Object::Integer(i) => *i as f32,
-                                _ => 0.0,
-                            })
-                            .collect();
-                        width = (vals[2] - vals[0]).abs().max(1.0);
-                        height = (vals[3] - vals[1]).abs().max(1.0);
-                        break;
+            if rotation.is_none() {
+                if let Ok(rot) = d.get(b"Rotate").and_then(|o| o.as_i64()) {
+                    rotation = Some(rot);
+                }
+            }
+            if !found_box {
+                if let Ok(mb) = d
+                    .get(b"MediaBox")
+                    .and_then(|o| doc.dereference(o))
+                    .map(|(_, o)| o)
+                {
+                    if let Ok(arr) = mb.as_array() {
+                        if arr.len() >= 4 {
+                            let vals: Vec<f32> = arr
+                                .iter()
+                                .map(|o| match o {
+                                    Object::Real(r) => *r,
+                                    Object::Integer(i) => *i as f32,
+                                    _ => 0.0,
+                                })
+                                .collect();
+                            x0 = vals[0].min(vals[2]);
+                            y0 = vals[1].min(vals[3]);
+                            width = (vals[2] - vals[0]).abs().max(1.0);
+                            height = (vals[3] - vals[1]).abs().max(1.0);
+                            found_box = true;
+                        }
                     }
                 }
+            }
+            if found_box && rotation.is_some() {
+                break;
             }
             current = d
                 .get(b"Parent")
@@ -326,7 +340,53 @@ fn get_page_box(doc: &Document, page_id: ObjectId) -> (f32, f32, i64) {
                 .and_then(|pid| doc.get_dictionary(pid).ok());
         }
     }
-    (width, height, rotation)
+    let rot_norm = ((rotation.unwrap_or(0) % 360) + 360) % 360;
+    (x0, y0, width, height, rot_norm)
+}
+
+fn get_page_box(doc: &Document, page_id: ObjectId) -> (f32, f32, i64) {
+    let (_x0, _y0, w, h, rot) = get_page_box_full(doc, page_id);
+    (w, h, rot)
+}
+
+/// Maps upright visual viewport coordinates `(u ∈ [0, vis_w], v ∈ [0, vis_h])` (bottom-left origin, y up)
+/// into the page's unrotated PDF user-space `[x0..x0+pw, y0..y0+ph]`, counter-rotating `/Rotate` (0/90/180/270)
+/// so signatures, overlays, and watermarks ALWAYS appear upright and in the exact visual position!
+fn visual_to_pdf_transform(
+    x0: f32,
+    y0: f32,
+    pw: f32,
+    ph: f32,
+    rot_norm: i64,
+) -> (f32, f32, [f32; 6]) {
+    match rot_norm {
+        90 => (ph, pw, [0.0, 1.0, -1.0, 0.0, x0 + pw, y0]),
+        180 => (pw, ph, [-1.0, 0.0, 0.0, -1.0, x0 + pw, y0 + ph]),
+        270 => (ph, pw, [0.0, -1.0, 1.0, 0.0, x0, y0 + ph]),
+        _ => (pw, ph, [1.0, 0.0, 0.0, 1.0, x0, y0]),
+    }
+}
+
+fn wrap_ops_with_visual_transform(ops: Vec<Operation>, x0: f32, y0: f32, rot_norm: i64, m: [f32; 6]) -> Vec<Operation> {
+    if rot_norm == 0 && x0.abs() < 0.001 && y0.abs() < 0.001 {
+        return ops;
+    }
+    let mut wrapped = Vec::with_capacity(ops.len() + 3);
+    wrapped.push(Operation::new("q", vec![]));
+    wrapped.push(Operation::new(
+        "cm",
+        vec![
+            m[0].into(),
+            m[1].into(),
+            m[2].into(),
+            m[3].into(),
+            m[4].into(),
+            m[5].into(),
+        ],
+    ));
+    wrapped.extend(ops);
+    wrapped.push(Operation::new("Q", vec![]));
+    wrapped
 }
 
 fn read_info_str(doc: &Document, key: &[u8]) -> Option<String> {
@@ -4011,7 +4071,8 @@ pub fn stamp_pdf(input_path: &Path, opts: &PdfStampOptions) -> PandoraResult<Job
     let mut multi_pages_touched: HashSet<u32> = HashSet::new();
 
     for (idx, (&pnum, &page_id)) in pages.iter().enumerate() {
-        let (pw, ph, _) = get_page_box(&doc, page_id);
+        let (x0, y0, raw_pw, raw_ph, rot_norm) = get_page_box_full(&doc, page_id);
+        let (pw, ph, vis_m) = visual_to_pdf_transform(x0, y0, raw_pw, raw_ph, rot_norm);
         let res_id = ensure_page_resources_dict(&mut doc, page_id);
 
         if let Ok(res_dict) = doc.get_dictionary_mut(res_id) {
@@ -4248,7 +4309,8 @@ pub fn stamp_pdf(input_path: &Path, opts: &PdfStampOptions) -> PandoraResult<Job
         }
 
         if !ops.is_empty() {
-            let encoded = Content { operations: ops }.encode().unwrap_or_default();
+            let final_ops = wrap_ops_with_visual_transform(ops, x0, y0, rot_norm, vis_m);
+            let encoded = Content { operations: final_ops }.encode().unwrap_or_default();
             append_content_stream(&mut doc, page_id, encoded);
         }
     }
@@ -4347,7 +4409,8 @@ fn apply_visual_overlays_to_doc(
         let Some(&page_id) = pages.get(&ov.page_number) else {
             continue;
         };
-        let (pw, ph, _) = get_page_box(doc, page_id);
+        let (x0, y0, raw_pw, raw_ph, rot_norm) = get_page_box_full(doc, page_id);
+        let (pw, ph, vis_m) = visual_to_pdf_transform(x0, y0, raw_pw, raw_ph, rot_norm);
         let draw_x = ov.x_norm * pw;
         let draw_w = ov.w_norm * pw;
         let draw_h = ov.h_norm * ph;
@@ -4623,7 +4686,8 @@ fn apply_visual_overlays_to_doc(
         }
 
         if !ops.is_empty() {
-            let encoded = Content { operations: ops }.encode().unwrap_or_default();
+            let final_ops = wrap_ops_with_visual_transform(ops, x0, y0, rot_norm, vis_m);
+            let encoded = Content { operations: final_ops }.encode().unwrap_or_default();
             append_content_stream(doc, page_id, encoded);
         }
     }
@@ -5412,25 +5476,32 @@ fn embed_base64_png_xobject(
 }
 
 /// Builds a PDF Form XObject Appearance Stream (`/AP /N`) that draws a signature/seal PNG
-/// cleanly inside `[0, 0, rect_w, rect_h]`. Used both for clickable `/FT /Sig` Widgets (Adobe standard)
-/// and non-destructive `/Subtype /Stamp` annotations in multi-signature Incremental Updates.
+/// cleanly inside `[0, 0, rect_w, rect_h]`, counter-rotating by `page_rot_norm` (0/90/180/270)
+/// so the signature always appears upright after the viewer applies the page's `/Rotate`.
 fn build_png_appearance_form(
     doc: &mut Document,
     img_id: ObjectId,
     rect_w: f32,
     rect_h: f32,
+    page_rot_norm: i64,
 ) -> ObjectId {
+    let cm_args: [f32; 6] = match page_rot_norm {
+        90 => [0.0, rect_h, -rect_w, 0.0, rect_w, 0.0],
+        180 => [-rect_w, 0.0, 0.0, -rect_h, rect_w, rect_h],
+        270 => [0.0, -rect_h, rect_w, 0.0, 0.0, rect_h],
+        _ => [rect_w, 0.0, 0.0, rect_h, 0.0, 0.0],
+    };
     let ops = vec![
         Operation::new("q", vec![]),
         Operation::new(
             "cm",
             vec![
-                rect_w.into(),
-                0.into(),
-                0.into(),
-                rect_h.into(),
-                0.into(),
-                0.into(),
+                cm_args[0].into(),
+                cm_args[1].into(),
+                cm_args[2].into(),
+                cm_args[3].into(),
+                cm_args[4].into(),
+                cm_args[5].into(),
             ],
         ),
         Operation::new("Do", vec![Object::Name(b"SigImg".to_vec())]),
@@ -5456,14 +5527,21 @@ fn build_png_appearance_form(
     ))
 }
 
-/// Computes PDF page coordinates `[x1, y1, x2, y2]` for a normalized visual overlay.
-fn overlay_pdf_rect(doc: &Document, page_id: ObjectId, ov: &PdfVisualOverlay) -> (f32, f32, f32, f32) {
-    let (pw, ph, _) = get_page_box(doc, page_id);
-    let rect_w = (ov.w_norm * pw).max(16.0);
-    let rect_h = (ov.h_norm * ph).max(12.0);
-    let x1 = (ov.x_norm * pw).clamp(0.0, (pw - rect_w).max(0.0));
-    let y1 = (ph - (ov.y_norm * ph) - rect_h).clamp(0.0, (ph - rect_h).max(0.0));
-    (x1, y1, x1 + rect_w, y1 + rect_h)
+/// Computes unrotated PDF page coordinates `(x1, y1, x2, y2, page_rot_norm)` for a normalized visual overlay,
+/// respecting `/Rotate` (0/90/180/270) and MediaBox origin so the Widget appears at the exact visual position.
+fn overlay_pdf_rect(doc: &Document, page_id: ObjectId, ov: &PdfVisualOverlay) -> (f32, f32, f32, f32, i64) {
+    let (x0, y0, raw_pw, raw_ph, rot_norm) = get_page_box_full(doc, page_id);
+    let (vis_w, vis_h, m) = visual_to_pdf_transform(x0, y0, raw_pw, raw_ph, rot_norm);
+    let vw = (ov.w_norm * vis_w).max(16.0);
+    let vh = (ov.h_norm * vis_h).max(12.0);
+    let vx = (ov.x_norm * vis_w).clamp(0.0, (vis_w - vw).max(0.0));
+    let vy = (vis_h - (ov.y_norm * vis_h) - vh).clamp(0.0, (vis_h - vh).max(0.0));
+
+    let p1x = m[0] * vx + m[2] * vy + m[4];
+    let p1y = m[1] * vx + m[3] * vy + m[5];
+    let p2x = m[0] * (vx + vw) + m[2] * (vy + vh) + m[4];
+    let p2y = m[1] * (vx + vw) + m[3] * (vy + vh) + m[5];
+    (p1x.min(p2x), p1y.min(p2y), p1x.max(p2x), p1y.max(p2y), rot_norm)
 }
 
 /// Safely appends an annotation reference to a page's `/Annots` array, properly handling both
@@ -5751,9 +5829,9 @@ fn embed_pdf_pkcs7_signature(
                     continue;
                 };
                 if let Some(ref b64) = ov.image_base64 {
-                    let (x1, y1, x2, y2) = overlay_pdf_rect(doc, pid, ov);
+                    let (x1, y1, x2, y2, page_rot) = overlay_pdf_rect(doc, pid, ov);
                     let img_id = embed_base64_png_xobject(doc, b64, &mut image_cache)?;
-                    let ap_id = build_png_appearance_form(doc, img_id, x2 - x1, y2 - y1);
+                    let ap_id = build_png_appearance_form(doc, img_id, x2 - x1, y2 - y1, page_rot);
                     let stamp_id = doc.add_object(dictionary! {
                         "Type" => "Annot",
                         "Subtype" => "Stamp",
@@ -5857,9 +5935,9 @@ fn embed_pdf_pkcs7_signature(
         // Embed primary visual signature directly as the clickable /AP /N Appearance Stream of the Sig Widget!
         if let Some(ov) = primary_overlay {
             if let Some(ref b64) = ov.image_base64 {
-                let (x1, y1, x2, y2) = overlay_pdf_rect(doc, pid, ov);
+                let (x1, y1, x2, y2, page_rot) = overlay_pdf_rect(doc, pid, ov);
                 let img_id = embed_base64_png_xobject(doc, b64, &mut image_cache)?;
-                let ap_id = build_png_appearance_form(doc, img_id, x2 - x1, y2 - y1);
+                let ap_id = build_png_appearance_form(doc, img_id, x2 - x1, y2 - y1, page_rot);
                 widget_dict.set(
                     "Rect",
                     Object::Array(vec![x1.into(), y1.into(), x2.into(), y2.into()]),
@@ -6695,5 +6773,78 @@ Write-Output "SIG_OK=$($si.Certificate.Subject)|CERTS=$($cms.Certificates.Count)
         }
 
         let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn test_rotated_page_signature_coordinates_and_appearance() {
+        let mut doc = Document::with_version("1.5");
+        let pages_id = doc.new_object_id();
+        let page_id = doc.add_object(dictionary! {
+            "Type" => "Page",
+            "Parent" => pages_id,
+            "MediaBox" => vec![0.into(), 0.into(), 595.into(), 842.into()],
+            "Rotate" => 180i64,
+        });
+        doc.objects.insert(
+            pages_id,
+            Object::Dictionary(dictionary! {
+                "Type" => "Pages",
+                "Kids" => vec![page_id.into()],
+                "Count" => 1i64,
+            }),
+        );
+
+        // User places signature at visual bottom-right (x_norm=0.6, y_norm=0.85, w_norm=0.35, h_norm=0.08)
+        let ov = PdfVisualOverlay {
+            page_number: 1,
+            kind: "signature_png".into(),
+            x_norm: 0.6,
+            y_norm: 0.85,
+            w_norm: 0.35,
+            h_norm: 0.08,
+            text: None,
+            font_size: None,
+            image_base64: None,
+            color_hex: None,
+            opacity: None,
+            bold: None,
+            border_width: None,
+        };
+
+        let (x1, y1, x2, y2, rot) = overlay_pdf_rect(&doc, page_id, &ov);
+        assert_eq!(rot, 180);
+        // On a 180°-rotated page, visual bottom-right MUST map to unrotated top-left!
+        assert!(x1 < 50.0 && x2 < 260.0, "expected unrotated left x: [{x1}, {x2}]");
+        assert!(y1 > 700.0 && y2 > 760.0, "expected unrotated top y: [{y1}, {y2}]");
+        assert!(((x2 - x1) - 0.35 * 595.0).abs() < 0.5);
+        assert!(((y2 - y1) - 0.08 * 842.0).abs() < 0.5);
+
+        // Verify /AP /N Form XObject embeds counter-rotated [-w, 0, 0, -h, w, h] matrix for 180°
+        let dummy_img_id = doc.add_object(dictionary! { "Type" => "XObject" });
+        let ap_id = build_png_appearance_form(&mut doc, dummy_img_id, x2 - x1, y2 - y1, rot);
+        let ap_stream = doc.get_object(ap_id).unwrap().as_stream().unwrap();
+        let ap_text = String::from_utf8_lossy(&ap_stream.content);
+        assert!(
+            ap_text.contains("-") && ap_text.contains("cm"),
+            "expected negative counter-rotation cm for 180° page, got: {ap_text}"
+        );
+
+        // Also check 90° and 270° swap visual width & height cleanly
+        if let Ok(pdict) = doc.get_dictionary_mut(page_id) {
+            pdict.set("Rotate", 90i64);
+        }
+        let (rx1, ry1, rx2, ry2, r90) = overlay_pdf_rect(&doc, page_id, &ov);
+        assert_eq!(r90, 90);
+        // Visual width is ph (842), visual height is pw (595); unrotated width = vh, unrotated height = vw!
+        assert!(((rx2 - rx1) - 0.08 * 595.0).abs() < 0.5);
+        assert!(((ry2 - ry1) - 0.35 * 842.0).abs() < 0.5);
+
+        if let Ok(pdict) = doc.get_dictionary_mut(page_id) {
+            pdict.set("Rotate", 270i64);
+        }
+        let (qx1, qy1, qx2, qy2, r270) = overlay_pdf_rect(&doc, page_id, &ov);
+        assert_eq!(r270, 270);
+        assert!(((qx2 - qx1) - 0.08 * 595.0).abs() < 0.5);
+        assert!(((qy2 - qy1) - 0.35 * 842.0).abs() < 0.5);
     }
 }
