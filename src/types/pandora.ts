@@ -172,6 +172,14 @@ export interface PdfStampOptions {
   watermark_opacity: number;
   watermark_angle: number;
   watermark_size: number;
+  watermark_x_norm?: number | null;
+  watermark_y_norm?: number | null;
+  watermark_color_hex?: string | null;
+  watermark_font_family?: "helvetica" | "times" | "courier" | null;
+  watermark_bold?: boolean | null;
+  watermark_italic?: boolean | null;
+  watermark_layer?: "behind" | "front" | null;
+  watermark_pages?: string | null;
   add_page_numbers: boolean;
   page_number_format: string | null;
   page_number_position?: "bottom_center" | "bottom_right" | "bottom_left" | "top_right" | null;

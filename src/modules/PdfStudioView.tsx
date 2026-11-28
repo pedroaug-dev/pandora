@@ -27,7 +27,6 @@ import {
   Minimize2,
   RotateCw,
   Search,
-  Stamp,
   Trash2,
   Unlock,
   Wrench,
@@ -62,6 +61,7 @@ import { VisualSplitPdfWorkspace } from "@/components/VisualSplitPdfWorkspace";
 import { VisualSignPdfWorkspace } from "@/components/VisualSignPdfWorkspace";
 import { VisualEditPdfWorkspace } from "@/components/VisualEditPdfWorkspace";
 import { VisualRedactPdfWorkspace } from "@/components/VisualRedactPdfWorkspace";
+import { VisualWatermarkPdfWorkspace } from "@/components/VisualWatermarkPdfWorkspace";
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfjsWorker;
 
@@ -276,10 +276,6 @@ export const PdfStudioView: React.FC<PdfStudioViewProps> = ({
   >("bottom_center");
   const [batesPrefix, setBatesPrefix] = useState("");
   const [batesStart, setBatesStart] = useState("1");
-  const [wmText, setWmText] = useState("CONFIDENCIAL");
-  const [wmOpacity, setWmOpacity] = useState(0.22);
-  const [wmAngle, setWmAngle] = useState(45);
-  const [wmSize, setWmSize] = useState(44);
 
   // Crop PDF
   const [cropFile, setCropFile] = useState<FileEntryInfo[]>([]);
@@ -1753,92 +1749,13 @@ export const PdfStudioView: React.FC<PdfStudioViewProps> = ({
         </DropZoneCard>
       )}
 
-      {/* ==================== 15. MARCA D'ÁGUA ==================== */}
+      {/* ==================== 15. MARCA D'ÁGUA (REAL-TIME INTERACTIVE STUDIO) ==================== */}
       {tool === "watermark" && (
-        <DropZoneCard
-          title="Selecionar PDF para aplicar marca d'água"
+        <VisualWatermarkPdfWorkspace
           files={stampFile}
-          onChange={setStampFile}
-          multiple={false}
-          filters={[{ name: "PDF", extensions: ["pdf"] }]}
-        >
-          <div className="surface-card rounded-xl p-4 space-y-4 text-xs">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="text-muted block mb-1">Texto da marca d'água</label>
-                <input
-                  type="text"
-                  value={wmText}
-                  onChange={(e) => setWmText(e.target.value)}
-                  className="field-input w-full px-3 py-1.5"
-                />
-              </div>
-              <div>
-                <label className="text-muted block mb-1">
-                  Opacidade ({Math.round(wmOpacity * 100)}%)
-                </label>
-                <input
-                  type="range"
-                  min="0.08"
-                  max="0.85"
-                  step="0.02"
-                  value={wmOpacity}
-                  onChange={(e) => setWmOpacity(Number(e.target.value))}
-                  className="w-full accent-orange-500 mt-1.5"
-                />
-              </div>
-              <div>
-                <label className="text-muted block mb-1">Ângulo ({wmAngle}°)</label>
-                <input
-                  type="number"
-                  min="-90"
-                  max="90"
-                  value={wmAngle}
-                  onChange={(e) => setWmAngle(Number(e.target.value))}
-                  className="field-input w-full px-3 py-1.5"
-                />
-              </div>
-              <div>
-                <label className="text-muted block mb-1">Tamanho da fonte ({wmSize} pt)</label>
-                <input
-                  type="number"
-                  min="14"
-                  max="110"
-                  value={wmSize}
-                  onChange={(e) => setWmSize(Number(e.target.value))}
-                  className="field-input w-full px-3 py-1.5"
-                />
-              </div>
-            </div>
-            <div className="flex justify-end">
-              <button
-                type="button"
-                disabled={busy || stampFile.length === 0 || !wmText.trim()}
-                onClick={() =>
-                  runAction(() =>
-                    api.pdfStamp(stampFile[0].path, {
-                      watermark_text: wmText.trim(),
-                      watermark_opacity: wmOpacity,
-                      watermark_angle: wmAngle,
-                      watermark_size: wmSize,
-                      add_page_numbers: false,
-                      page_number_format: null,
-                      page_number_position: null,
-                      bates_prefix: null,
-                      bates_start: null,
-                      bates_digits: null,
-                      output_path: null,
-                    })
-                  )
-                }
-                className="btn-primary inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs cursor-pointer"
-              >
-                {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Stamp className="w-4 h-4" />}
-                Aplicar marca d'água
-              </button>
-            </div>
-          </div>
-        </DropZoneCard>
+          onChangeFiles={setStampFile}
+          onJobDone={onJobDone}
+        />
       )}
 
       {/* ==================== 16. RECORTAR PDF ==================== */}
