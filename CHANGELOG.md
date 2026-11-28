@@ -2,6 +2,19 @@
 
 Todas as mudanças relevantes do **Pandora** são documentadas neste arquivo seguindo o formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
+## [2.0.0] - 2026-11-28
+
+### Changed — Nova Identidade Corporativa **Pandora Horizon** & Proteção Proprietária
+- **Novo logotipo oficial "Pandora Horizon" (100% vetorial & multi-resolução):**
+  - Substituída integralmente a identidade anterior pela nova marca geométrica **Pandora Horizon** em espectro puro de azul (safira profundo → cobalto elétrico → ciano gelo → arco luminoso branco), com adaptação automática entre versão vibrante (**Modo Claro**) e versão Obsidiana (**Modo Escuro**) na barra lateral e no painel inicial.
+  - Gerado o pacote completo de ícones nativos do aplicativo (`src-tauri/icons/icon.ico`, `32x32.png`, `64x64.png`, `128x128.png`, `128x128@2x.png`, `icon.png`) e o **Brand Kit oficial em `brand/`** pronto para registro formal no **INPI** (matrizes `.svg`, ícones `1024×1024 px` e banner horizontal `1200×360 px`).
+- **Migração completa do tema da interface para Azul Corporativo:**
+  - Todos os tokens CSS, botões primários, switches, abas ativas, bordas de foco, barras de progresso, controles interativos dos workspaces visuais, integrador do Windows Explorer e `README.md` migrados do laranja para a paleta corporativa azul **Pandora Horizon** (tanto no Modo Claro quanto no Modo Escuro Obsidiana `#070C18`).
+- **Licença Proprietária Comercial & Política de Marca (`LICENSE` + `TRADEMARK.md`):**
+  - Substituída a licença MIT pela licença **Proprietary Commercial Software License — All Rights Reserved** em nome de **Pedro Augusto Guimarães Santos**, acompanhada da política dedicada [TRADEMARK.md](TRADEMARK.md) protegendo a marca nominativa **Pandora**, o emblema **Pandora Horizon** e todos os ativos visuais, com metadados de copyright e publicador incorporados ao `package.json`, `Cargo.toml`, `tauri.conf.json` e ao binário Windows.
+
+---
+
 ## [1.12.1] - 2026-11-28
 
 ### Added
