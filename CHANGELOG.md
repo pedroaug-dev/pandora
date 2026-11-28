@@ -2,6 +2,15 @@
 
 Todas as mudanças relevantes do **Pandora** são documentadas neste arquivo seguindo o formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
+## [1.2.0] - 2026-11-28
+
+### Changed
+- **Pré-visualização sempre por último em toda a suíte (`DropZoneCard` + módulos):**
+  - `DropZoneCard` agora suporta um slot `children` renderizado entre a fila compacta de arquivos e o painel `UniversalFilePreview`.
+  - Em **Comprimir PDF**, **PDF/A**, **Remover/Extrair Páginas**, **Reparar**, **OCR**, **Conversores Office/HTML/Imagens**, **Numeração**, **Marca d'água**, **Recortar**, **Formulários**, **Proteger/Desbloquear**, **Comparar PDF**, **Compactar**, **Imagens**, **Vídeo/Áudio**, **Utilitários (Dados/OCR/Privacidade/Renomeador)** e **Automações**, todas as opções e botões de ação ficam imediatamente visíveis acima da pré-visualização, eliminando a necessidade de rolar a tela ou ocultar a prévia para executar a tarefa.
+
+---
+
 ## [1.1.0] - 2026-11-28
 
 ### Added
