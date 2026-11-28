@@ -2,6 +2,16 @@
 
 Todas as mudanças relevantes do **Pandora** são documentadas neste arquivo seguindo o formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
+## [1.4.0] - 2026-11-28
+
+### Added
+- **Editor Visual de PDF avançado (`VisualEditPdfWorkspace` + `pdf_engine`):**
+  - **Arrastar e redimensionar elementos:** clique e arraste qualquer caixa diretamente sobre a página do PDF para reposicioná-la livremente, e use a alça no canto inferior direito do elemento selecionado para redimensionar.
+  - **Controle de camadas (Z-order):** mova elementos **Para frente**, **Para trás**, **Topo** ou **Fundo** pelo painel do elemento selecionado ou pelas setas rápidas na lista — refletido em tempo real na prévia e na ordem exata de gravação no PDF.
+  - **Controle de opacidade em tempo real (10%–100%):** ajuste a transparência de qualquer elemento (texto, destaque, caixa, corretivo, imagem e desenho), preservando a nitidez da borda de seleção e gravando `ExtGState` (`ca`/`CA`) nativo no PDF exportado.
+
+---
+
 ## [1.3.0] - 2026-11-28
 
 ### Changed
