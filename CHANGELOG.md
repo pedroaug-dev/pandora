@@ -2,6 +2,14 @@
 
 Todas as mudanças relevantes do **Pandora** são documentadas neste arquivo seguindo o formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
+## [1.4.2] - 2026-11-28
+
+### Changed
+- **Notificações flutuantes desativadas (`App.tsx`):**
+  - Removida a renderização do `ToastHost` no canto inferior direito para manter a tela limpa e evitar sobreposição com o card exclusivo de resultado e botões da prévia (mantendo `ToastContext` e `ToastHost` preservados no código caso sejam reativados no futuro).
+
+---
+
 ## [1.4.1] - 2026-11-28
 
 ### Changed
