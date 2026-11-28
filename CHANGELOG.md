@@ -2,6 +2,23 @@
 
 Todas as mudanças relevantes do **Pandora** são documentadas neste arquivo seguindo o formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
+## [1.1.0] - 2026-11-28
+
+### Added
+- **Renomeação inline com validação em Dividir PDF (`VisualSplitPdfWorkspace`):**
+  - Botão de lápis e suporte a duplo clique em cada parte da barra lateral para renomear o arquivo de saída livremente (extensão `.pdf` aplicada automaticamente).
+  - Validação em tempo real contra nomes vazios, caracteres proibidos no Windows (`\ / : * ? " < > |`), nomes terminados em ponto, nomes reservados do sistema (`CON`, `PRN`, `AUX`, `NUL`, `COM1–9`, `LPT1–9`), limite de 120 caracteres e nomes duplicados entre as partes.
+  - Confirmação visual com ícone de validado na parte, toast de validação e uso automático dos nomes customizados na prévia, no download individual e em **Baixar todas**.
+- **Suporte a ações primárias no cabeçalho de `DropZoneCard` (`headerActions`) e modo de download sob demanda em `JobResultBanner` (`backLabel`, `stagedDownloadOnly`).**
+
+### Changed
+- **Fluxo de Juntar PDF (`PdfStudioView` + `pdf_merge`):**
+  - O botão **Juntar X PDF(s)** agora fica posicionado no cabeçalho ao lado de **+ Adicionar mais**, permanecendo sempre visível sem precisar rolar a página quando a prévia está aberta.
+  - Após concluir a união, a lista **Arquivos PDF para juntar** é ocultada para exibir apenas o card do PDF unido com a prévia, botão **Baixar arquivo** e botão **← Voltar**.
+  - O arquivo unido é mantido em área temporária interna (`temp/merge_*`) até que o usuário clique explicitamente em **Baixar arquivo**, eliminando gravações automáticas na pasta de origem/`Downloads`.
+
+---
+
 ## [1.0.0] - 2026-11-27
 
 ### Added

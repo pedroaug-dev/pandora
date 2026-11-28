@@ -1,11 +1,15 @@
 import React, { useEffect, useMemo, useState } from "react";
 import {
+  AlertCircle,
   ArrowLeft,
   ArrowRight,
+  Check,
+  CheckCircle2,
   Download,
   FileText,
   FolderOpen,
   Loader2,
+  Pencil,
   RefreshCw,
   Scissors,
   SlidersHorizontal,
@@ -36,6 +40,71 @@ interface OutputPartMeta {
   name: string;
   sizeBytes: number;
   pageCount: number | null;
+  renamed?: boolean;
+}
+
+const WINDOWS_RESERVED_NAMES = new Set([
+  "CON",
+  "PRN",
+  "AUX",
+  "NUL",
+  "COM1",
+  "COM2",
+  "COM3",
+  "COM4",
+  "COM5",
+  "COM6",
+  "COM7",
+  "COM8",
+  "COM9",
+  "LPT1",
+  "LPT2",
+  "LPT3",
+  "LPT4",
+  "LPT5",
+  "LPT6",
+  "LPT7",
+  "LPT8",
+  "LPT9",
+]);
+
+function stripPdfExt(name: string): string {
+  return name.toLowerCase().endsWith(".pdf") ? name.slice(0, -4) : name;
+}
+
+function validatePartFileName(
+  rawInput: string,
+  allParts: OutputPartMeta[],
+  currentIdx: number
+): { valid: true; finalName: string } | { valid: false; error: string } {
+  const trimmed = rawInput.trim();
+  const stem = stripPdfExt(trimmed).trim();
+
+  if (!stem) {
+    return { valid: false, error: "Informe um nome para o arquivo." };
+  }
+  if (stem.length > 120) {
+    return { valid: false, error: "Nome muito longo (máx. 120 caracteres)." };
+  }
+  if (/[<>:"/\\|?*\x00-\x1f]/.test(stem)) {
+    return { valid: false, error: 'Caractere inválido: não use \\ / : * ? " < > |' };
+  }
+  if (stem.endsWith(".")) {
+    return { valid: false, error: "O nome não pode terminar com ponto." };
+  }
+  if (WINDOWS_RESERVED_NAMES.has(stem.toUpperCase())) {
+    return { valid: false, error: "Nome reservado pelo Windows. Escolha outro." };
+  }
+
+  const finalName = `${stem}.pdf`;
+  const conflict = allParts.some(
+    (p, i) => i !== currentIdx && p.name.toLowerCase() === finalName.toLowerCase()
+  );
+  if (conflict) {
+    return { valid: false, error: "Já existe outra parte com esse nome." };
+  }
+
+  return { valid: true, finalName };
 }
 
 function computePreviewCuts(
@@ -96,6 +165,8 @@ export const VisualSplitPdfWorkspace: React.FC<VisualSplitPdfWorkspaceProps> = (
   const [parts, setParts] = useState<OutputPartMeta[]>([]);
   const [selectedPartIdx, setSelectedPartIdx] = useState(0);
   const [splitVersion, setSplitVersion] = useState(0);
+  const [editingPartIdx, setEditingPartIdx] = useState<number | null>(null);
+  const [renameDraft, setRenameDraft] = useState("");
 
   const activeFile = files[0] ?? null;
 
@@ -105,11 +176,15 @@ export const VisualSplitPdfWorkspace: React.FC<VisualSplitPdfWorkspaceProps> = (
       setParts([]);
       setStage("before");
       setShowEditInAfter(false);
+      setEditingPartIdx(null);
+      setRenameDraft("");
       return;
     }
     setStage("before");
     setShowEditInAfter(false);
     setParts([]);
+    setEditingPartIdx(null);
+    setRenameDraft("");
     setError(null);
     api
       .pdfInspect(activeFile.path)
@@ -174,6 +249,8 @@ export const VisualSplitPdfWorkspace: React.FC<VisualSplitPdfWorkspaceProps> = (
 
       setParts(enriched);
       setSelectedPartIdx(0);
+      setEditingPartIdx(null);
+      setRenameDraft("");
       setSplitVersion((v) => v + 1);
       setStage("after");
       setShowEditInAfter(false);
@@ -186,6 +263,41 @@ export const VisualSplitPdfWorkspace: React.FC<VisualSplitPdfWorkspaceProps> = (
     } finally {
       setBusy(false);
     }
+  };
+
+  const startRenamePart = (idx: number, part: OutputPartMeta) => {
+    setSelectedPartIdx(idx);
+    setEditingPartIdx(idx);
+    setRenameDraft(stripPdfExt(part.name));
+  };
+
+  const cancelRenamePart = () => {
+    setEditingPartIdx(null);
+    setRenameDraft("");
+  };
+
+  const confirmRenamePart = (idx: number) => {
+    const check = validatePartFileName(renameDraft, parts, idx);
+    if (!check.valid) {
+      pushToast({
+        kind: "error",
+        title: "Nome de arquivo inválido",
+        subtitle: check.error,
+      });
+      return;
+    }
+    setParts((prev) =>
+      prev.map((p, i) =>
+        i === idx ? { ...p, name: check.finalName, renamed: true } : p
+      )
+    );
+    setEditingPartIdx(null);
+    setRenameDraft("");
+    pushToast({
+      kind: "success",
+      title: "Nome validado e atualizado",
+      subtitle: check.finalName,
+    });
   };
 
   const handleDownloadPart = async (part: OutputPartMeta) => {
@@ -485,37 +597,154 @@ export const VisualSplitPdfWorkspace: React.FC<VisualSplitPdfWorkspaceProps> = (
           {stage === "after" && hasAfter && (
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-start">
               <div className="lg:col-span-3 surface-card rounded-2xl p-2.5 space-y-1.5 h-[78vh] min-h-[720px] max-h-[960px] overflow-y-auto">
-                <div className="text-[11px] font-semibold uppercase tracking-wider text-muted px-2 py-1">
-                  {parts.length} parte(s)
+                <div className="flex items-center justify-between px-2 py-1">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-muted">
+                    {parts.length} parte(s)
+                  </span>
+                  <span className="text-[10px] text-muted">Clique no lápis p/ renomear</span>
                 </div>
                 {parts.map((part, idx) => {
                   const active = idx === selectedPartIdx;
+                  const isEditing = editingPartIdx === idx;
+                  const validation = isEditing
+                    ? validatePartFileName(renameDraft, parts, idx)
+                    : null;
+
                   return (
                     <div
                       key={part.path}
-                      onClick={() => setSelectedPartIdx(idx)}
-                      className={`rounded-xl px-2.5 py-2 flex items-center justify-between gap-2 cursor-pointer transition ${
+                      onClick={() => {
+                        if (!isEditing) setSelectedPartIdx(idx);
+                      }}
+                      className={`rounded-xl px-2.5 py-2 transition ${
+                        isEditing ? "" : "cursor-pointer"
+                      } ${
                         active ? "option-card-active" : "surface-subtle hover:border-[var(--border-strong)]"
                       }`}
                     >
-                      <div className="min-w-0">
-                        <div className="text-xs font-semibold text-main">Parte {idx + 1}</div>
-                        <div className="text-[10px] text-muted tabular-nums">
-                          {part.pageCount ? `${part.pageCount} pág. • ` : ""}
-                          {formatBytes(part.sizeBytes)}
+                      {isEditing ? (
+                        <div
+                          className="space-y-1.5"
+                          onClick={(ev) => ev.stopPropagation()}
+                        >
+                          <div className="flex items-center justify-between text-[10px] font-semibold text-sub">
+                            <span>Renomear Parte {idx + 1}</span>
+                            <span className="text-muted">.pdf automático</span>
+                          </div>
+                          <div className="flex items-center gap-1">
+                            <input
+                              type="text"
+                              autoFocus
+                              value={renameDraft}
+                              onChange={(e) => setRenameDraft(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter") {
+                                  e.preventDefault();
+                                  confirmRenamePart(idx);
+                                } else if (e.key === "Escape") {
+                                  e.preventDefault();
+                                  cancelRenamePart();
+                                }
+                              }}
+                              placeholder={`Parte_${idx + 1}`}
+                              className={`field-input w-full px-2 py-1 text-xs ${
+                                validation && !validation.valid
+                                  ? "border-red-500 focus:border-red-500"
+                                  : ""
+                              }`}
+                            />
+                            <button
+                              type="button"
+                              disabled={!validation?.valid}
+                              onClick={() => confirmRenamePart(idx)}
+                              title="Validar e salvar nome"
+                              className="btn-primary p-1.5 rounded-lg shrink-0 cursor-pointer disabled:opacity-40"
+                            >
+                              <Check className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={cancelRenamePart}
+                              title="Cancelar"
+                              className="btn-secondary p-1.5 rounded-lg shrink-0 cursor-pointer"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                          {validation && !validation.valid ? (
+                            <div className="flex items-start gap-1 text-[10px] text-red-600 dark:text-red-400 leading-tight">
+                              <AlertCircle className="w-3 h-3 shrink-0 mt-0.5" />
+                              <span>{validation.error}</span>
+                            </div>
+                          ) : validation?.valid ? (
+                            <div className="flex items-center gap-1 text-[10px] text-emerald-600 dark:text-emerald-400 truncate">
+                              <CheckCircle2 className="w-3 h-3 shrink-0" />
+                              <span className="truncate" title={validation.finalName}>
+                                Válido: {validation.finalName}
+                              </span>
+                            </div>
+                          ) : null}
                         </div>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={(ev) => {
-                          ev.stopPropagation();
-                          handleDownloadPart(part);
-                        }}
-                        title={`Baixar Parte ${idx + 1}`}
-                        className="btn-secondary p-1.5 rounded-lg shrink-0 cursor-pointer"
-                      >
-                        <Download className="w-3.5 h-3.5 text-[var(--accent-icon)]" />
-                      </button>
+                      ) : (
+                        <div className="flex items-center justify-between gap-1.5">
+                          <div
+                            className="min-w-0 flex-1"
+                            onDoubleClick={(ev) => {
+                              ev.stopPropagation();
+                              startRenamePart(idx, part);
+                            }}
+                            title={`${part.name} (duplo clique para renomear)`}
+                          >
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              <span className="text-xs font-semibold text-main truncate">
+                                {part.renamed ? stripPdfExt(part.name) : `Parte ${idx + 1}`}
+                              </span>
+                              {part.renamed && (
+                                <span
+                                  title={`Validado: ${part.name}`}
+                                  className="inline-flex items-center gap-0.5 text-[9px] font-semibold text-emerald-600 dark:text-emerald-400 shrink-0"
+                                >
+                                  <CheckCircle2 className="w-3 h-3" />
+                                </span>
+                              )}
+                            </div>
+                            <div
+                              className="text-[10px] text-sub truncate"
+                              title={part.name}
+                            >
+                              {part.name}
+                            </div>
+                            <div className="text-[10px] text-muted tabular-nums">
+                              {part.pageCount ? `${part.pageCount} pág. • ` : ""}
+                              {formatBytes(part.sizeBytes)}
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-1 shrink-0">
+                            <button
+                              type="button"
+                              onClick={(ev) => {
+                                ev.stopPropagation();
+                                startRenamePart(idx, part);
+                              }}
+                              title={`Renomear Parte ${idx + 1}`}
+                              className="btn-secondary p-1.5 rounded-lg cursor-pointer"
+                            >
+                              <Pencil className="w-3.5 h-3.5 text-sub hover:text-main" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={(ev) => {
+                                ev.stopPropagation();
+                                handleDownloadPart(part);
+                              }}
+                              title={`Baixar ${part.name}`}
+                              className="btn-secondary p-1.5 rounded-lg cursor-pointer"
+                            >
+                              <Download className="w-3.5 h-3.5 text-[var(--accent-icon)]" />
+                            </button>
+                          </div>
+                        </div>
+                      )}
                     </div>
                   );
                 })}

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import {
   AlertCircle,
+  ArrowLeft,
   CheckCircle2,
   Clock,
   Download,
@@ -28,6 +29,10 @@ interface JobResultBannerProps {
   onDismiss: () => void;
   /** Renders an interactive pre-download preview of generated output files (enabled by default). */
   showPreview?: boolean;
+  /** When set, shows an explicit Back button in the result header (e.g. "Voltar"). */
+  backLabel?: string;
+  /** When true, keeps the file staged until the user explicitly clicks "Baixar arquivo" (hides "Abrir pasta" until saved). */
+  stagedDownloadOnly?: boolean;
 }
 
 export const JobResultBanner: React.FC<JobResultBannerProps> = ({
@@ -35,14 +40,18 @@ export const JobResultBanner: React.FC<JobResultBannerProps> = ({
   error,
   onDismiss,
   showPreview = true,
+  backLabel,
+  stagedDownloadOnly = false,
 }) => {
   const { pushToast } = useToasts();
   const [selectedIdx, setSelectedIdx] = useState(0);
   const [previewOpen, setPreviewOpen] = useState(true);
+  const [downloadedPath, setDownloadedPath] = useState<string | null>(null);
 
   useEffect(() => {
     setSelectedIdx(0);
     setPreviewOpen(true);
+    setDownloadedPath(null);
   }, [job?.id]);
 
   if (!job && !error) return null;
@@ -86,6 +95,7 @@ export const JobResultBanner: React.FC<JobResultBannerProps> = ({
       });
       if (!dest) return;
       await api.copyFileTo(srcPath, dest);
+      setDownloadedPath(dest);
       pushToast({
         kind: "success",
         title: "Download concluído",
@@ -160,13 +170,24 @@ export const JobResultBanner: React.FC<JobResultBannerProps> = ({
             )}
           </div>
         </div>
-        <button
-          type="button"
-          onClick={onDismiss}
-          className="p-1 rounded text-muted hover:text-main cursor-pointer"
-        >
-          <X className="w-4 h-4" />
-        </button>
+        {backLabel ? (
+          <button
+            type="button"
+            onClick={onDismiss}
+            className="btn-secondary inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs cursor-pointer shrink-0"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            {backLabel}
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={onDismiss}
+            className="p-1 rounded text-muted hover:text-main cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        )}
       </div>
 
       {/* Explicit Download + Reveal + Preview Toggle Bar */}
@@ -191,14 +212,16 @@ export const JobResultBanner: React.FC<JobResultBannerProps> = ({
                 Baixar todos ({outputs.length})
               </button>
             )}
-            <button
-              type="button"
-              onClick={() => api.revealInExplorer(activeOutput)}
-              className="btn-secondary inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs cursor-pointer"
-            >
-              <FolderOpen className="w-3.5 h-3.5 text-[var(--accent-icon)]" />
-              Abrir pasta
-            </button>
+            {(!stagedDownloadOnly || downloadedPath) && (
+              <button
+                type="button"
+                onClick={() => api.revealInExplorer(downloadedPath ?? activeOutput)}
+                className="btn-secondary inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs cursor-pointer"
+              >
+                <FolderOpen className="w-3.5 h-3.5 text-[var(--accent-icon)]" />
+                Abrir pasta
+              </button>
+            )}
           </div>
 
           {showPreview && (
