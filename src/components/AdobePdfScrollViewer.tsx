@@ -107,7 +107,11 @@ const LazyPdfPage: React.FC<LazyPdfPageProps> = ({
         if (!ctx) return;
         ctx.fillStyle = "#ffffff";
         ctx.fillRect(0, 0, canvas.width, canvas.height);
-        await page.render({ canvasContext: ctx, viewport: vp }).promise;
+        await page.render({
+          canvasContext: ctx,
+          viewport: vp,
+          annotationMode: pdfjsLib.AnnotationMode.ENABLE,
+        }).promise;
         if (!cancelled) setRenderedKey(renderKey);
       } catch {
         // Ignore cancelled/disposed render
