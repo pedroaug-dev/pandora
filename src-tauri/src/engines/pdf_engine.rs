@@ -4765,20 +4765,63 @@ foreach ($loc in @('CurrentUser', 'LocalMachine')) {
             if (-not $cert.HasPrivateKey) { continue }
             if ([string]::IsNullOrWhiteSpace($cert.Thumbprint) -or -not $seen.Add($cert.Thumbprint)) { continue }
 
-            # Skip pure CA root/intermediate certs if accidentally placed in Personal store
+            # Skip pure CA root/intermediate certs if accidentally placed in Personal store,
+            # and verify KeyUsage / EKU so internal Windows pairing & dev certs are hidden (Adobe-style).
             $isCa = $false
+            $hasKuExt = $false
+            $canSign = $false
+            $ekuOids = @()
             foreach ($ext in $cert.Extensions) {
                 if ($ext -is [System.Security.Cryptography.X509Certificates.X509BasicConstraintsExtension] -and $ext.CertificateAuthority) {
                     $isCa = $true
                     break
                 }
+                if ($ext -is [System.Security.Cryptography.X509Certificates.X509KeyUsageExtension]) {
+                    $hasKuExt = $true
+                    $ku = $ext.KeyUsages
+                    if (($ku -band [System.Security.Cryptography.X509Certificates.X509KeyUsageFlags]::DigitalSignature) -or
+                        ($ku -band [System.Security.Cryptography.X509Certificates.X509KeyUsageFlags]::NonRepudiation)) {
+                        $canSign = $true
+                    }
+                }
+                if ($ext -is [System.Security.Cryptography.X509Certificates.X509EnhancedKeyUsageExtension]) {
+                    foreach ($oid in $ext.EnhancedKeyUsages) {
+                        if ($oid.Value) { $ekuOids += $oid.Value }
+                    }
+                }
             }
             if ($isCa) { continue }
+            if ($hasKuExt -and -not $canSign) { continue }
+
+            # Skip certs restricted exclusively to Server Auth, EFS, or Document Encryption
+            if ($ekuOids.Count -gt 0) {
+                $nonSigningOnly = $true
+                foreach ($oid in $ekuOids) {
+                    if ($oid -notin @('1.3.6.1.5.5.7.3.1', '1.3.6.1.4.1.311.10.3.4', '1.3.6.1.4.1.311.80.1')) {
+                        $nonSigningOnly = $false
+                        break
+                    }
+                }
+                if ($nonSigningOnly) { continue }
+            }
+
+            $friendly = [string]$cert.FriendlyName
+            if ($friendly -match '^(Microsoft Your Phone|CrossDevice|Connected Devices Platform|IIS Express|ASP\.NET Core HTTPS|Windows Hello|MS-Organization-)') {
+                continue
+            }
 
             $subjectCn = $cert.GetNameInfo([System.Security.Cryptography.X509Certificates.X509NameType]::SimpleName, $false)
             if ([string]::IsNullOrWhiteSpace($subjectCn)) { $subjectCn = $cert.Subject }
             $issuerCn = $cert.GetNameInfo([System.Security.Cryptography.X509Certificates.X509NameType]::SimpleName, $true)
             if ([string]::IsNullOrWhiteSpace($issuerCn)) { $issuerCn = $cert.Issuer }
+
+            # Skip self-signed internal device/OS GUID or localhost/machine-pairing certificates
+            $isSelfSigned = ($cert.Subject -eq $cert.Issuer)
+            if ($isSelfSigned) {
+                if ($subjectCn -match '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') { continue }
+                if ($subjectCn -match '^(localhost|127\.0\.0\.1|MS-Organization-|WMSvc-|WMSVC-)') { continue }
+            }
+            if ($issuerCn -match '^(MS-Organization-Access|MS-Organization-P2P-Access)$') { continue }
             $sha256 = [System.BitConverter]::ToString(([System.Security.Cryptography.SHA256]::Create()).ComputeHash($cert.RawData)).Replace('-', '')
             $list += [PSCustomObject]@{
                 source = 'windows_store'
