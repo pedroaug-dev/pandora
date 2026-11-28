@@ -6433,7 +6433,7 @@ mod pades_multisign_tests {
     fn create_minimal_pdf(path: &Path) {
         let mut doc = Document::with_version("1.5");
         let pages_id = doc.new_object_id();
-        let content_id = doc.add_object(Stream::new(dictionary! {}, b"BT /F1 12 Tf 72 720 Td (Prefeitura Teste) Tj ET".to_vec()));
+        let content_id = doc.add_object(Stream::new(dictionary! {}, b"BT /F1 12 Tf 72 720 Td (Documento Teste) Tj ET".to_vec()));
         let font_id = doc.add_object(dictionary! {
             "Type" => "Font",
             "Subtype" => "Type1",
@@ -6484,8 +6484,8 @@ mod pades_multisign_tests {
         let gen_ps = r#"
 $ErrorActionPreference = 'Stop'
 $ca = New-SelfSignedCertificate -Type Custom -Subject 'CN=AC Teste Unitario' -KeyUsage CertSign,CRLSign,DigitalSignature -KeyAlgorithm RSA -KeyLength 2048 -HashAlgorithm SHA256 -KeyExportPolicy Exportable -CertStoreLocation 'Cert:\CurrentUser\My' -TextExtension @('2.5.29.19={critical}{text}ca=true&pathlength=1')
-$c1 = New-SelfSignedCertificate -Type Custom -Subject 'CN=SECRETARIO TESTE:111' -Signer $ca -KeyUsage DigitalSignature,NonRepudiation -KeyAlgorithm RSA -KeyLength 2048 -HashAlgorithm SHA256 -KeyExportPolicy Exportable -CertStoreLocation 'Cert:\CurrentUser\My'
-$c2 = New-SelfSignedCertificate -Type Custom -Subject 'CN=PREFEITO TESTE:222' -Signer $ca -KeyUsage DigitalSignature,NonRepudiation -KeyAlgorithm RSA -KeyLength 2048 -HashAlgorithm SHA256 -KeyExportPolicy Exportable -CertStoreLocation 'Cert:\CurrentUser\My'
+$c1 = New-SelfSignedCertificate -Type Custom -Subject 'CN=SIGNATARIO UM:111' -Signer $ca -KeyUsage DigitalSignature,NonRepudiation -KeyAlgorithm RSA -KeyLength 2048 -HashAlgorithm SHA256 -KeyExportPolicy Exportable -CertStoreLocation 'Cert:\CurrentUser\My'
+$c2 = New-SelfSignedCertificate -Type Custom -Subject 'CN=SIGNATARIO DOIS:222' -Signer $ca -KeyUsage DigitalSignature,NonRepudiation -KeyAlgorithm RSA -KeyLength 2048 -HashAlgorithm SHA256 -KeyExportPolicy Exportable -CertStoreLocation 'Cert:\CurrentUser\My'
 $pwd = ConvertTo-SecureString '123456' -Force -AsPlainText
 Export-PfxCertificate -Cert $c1 -FilePath $env:P1 -Password $pwd -ChainOption BuildChain | Out-Null
 Export-PfxCertificate -Cert $c2 -FilePath $env:P2 -Password $pwd -ChainOption BuildChain | Out-Null
@@ -6501,9 +6501,9 @@ Remove-Item "Cert:\CurrentUser\My\$($ca.Thumbprint)" -Force
             .expect("powershell cert gen");
         assert!(st.success(), "failed to generate test certs");
 
-        let pdf_orig = base.join("oficio.pdf");
-        let pdf_signed1 = base.join("oficio_s1.pdf");
-        let pdf_signed2 = base.join("oficio_s2.pdf");
+        let pdf_orig = base.join("documento.pdf");
+        let pdf_signed1 = base.join("documento_s1.pdf");
+        let pdf_signed2 = base.join("documento_s2.pdf");
         create_minimal_pdf(&pdf_orig);
 
         // Generate a genuine 8x4 RGBA transparent PNG in memory
@@ -6539,8 +6539,8 @@ Remove-Item "Cert:\CurrentUser\My\$($ca.Thumbprint)" -Force
             Some(&pfx1),
             Some("123456"),
             None,
-            Some("Aprovação Secretaria"),
-            Some("Prefeitura Teste"),
+            Some("Aprovação Operacional"),
+            Some("Empresa Exemplo"),
             false,
             Some(&pdf_signed1),
             &rt,
@@ -6568,8 +6568,8 @@ Remove-Item "Cert:\CurrentUser\My\$($ca.Thumbprint)" -Force
             Some(&pfx2),
             Some("123456"),
             None,
-            Some("Homologação Gabinete"),
-            Some("Prefeitura Teste"),
+            Some("Homologação Diretoria"),
+            Some("Empresa Exemplo"),
             true,
             Some(&pdf_signed2),
             &rt,
