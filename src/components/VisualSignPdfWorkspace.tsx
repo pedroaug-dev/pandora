@@ -380,15 +380,20 @@ async function buildCorporateSignaturePng(
     const logoAlpha = Math.max(0.05, Math.min(1, appearance.logoOpacity ?? 0.18));
     if (appearance.logoImageDataUrl) {
       try {
-        const logoImg = await loadImage(appearance.logoImageDataUrl);
+        const logoImg = await new Promise<HTMLImageElement>((resolve, reject) => {
+          const i = new Image();
+          i.onload = () => resolve(i);
+          i.onerror = reject;
+          i.src = appearance.logoImageDataUrl!;
+        });
         const maxW = W * 0.44;
         const maxH = H * 0.86;
         const ratio = Math.min(
-          maxW / Math.max(1, logoImg.naturalWidth),
-          maxH / Math.max(1, logoImg.naturalHeight)
+          maxW / Math.max(1, logoImg.naturalWidth || logoImg.width),
+          maxH / Math.max(1, logoImg.naturalHeight || logoImg.height)
         );
-        const dw = logoImg.naturalWidth * ratio;
-        const dh = logoImg.naturalHeight * ratio;
+        const dw = (logoImg.naturalWidth || logoImg.width) * ratio;
+        const dh = (logoImg.naturalHeight || logoImg.height) * ratio;
         ctx.save();
         ctx.globalAlpha = logoAlpha;
         ctx.drawImage(logoImg, wmCenter - dw / 2, (H - dh) / 2, dw, dh);
