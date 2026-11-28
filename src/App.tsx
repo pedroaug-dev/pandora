@@ -19,7 +19,6 @@ import { useRecentTools } from "@/hooks/useRecentTools";
 import type { ToolDefinition } from "@/registry/toolRegistry";
 import { CommandPalette } from "@/components/CommandPalette";
 import { SavingsWidget } from "@/components/SavingsWidget";
-import { ToastHost } from "@/components/ToastHost";
 import { DashboardView } from "@/modules/DashboardView";
 import { PdfStudioView } from "@/modules/PdfStudioView";
 import { ArchiveView } from "@/modules/ArchiveView";
@@ -316,14 +315,13 @@ const AppShell: React.FC = () => {
         </div>
       </main>
 
-      {/* Global Command Palette & Floating Toasts */}
+      {/* Global Command Palette */}
       <CommandPalette
         open={paletteOpen}
         recentIds={recentIds}
         onClose={() => setPaletteOpen(false)}
         onSelectTool={handleSelectPaletteTool}
       />
-      <ToastHost />
     </div>
   );
 };
