@@ -2,11 +2,13 @@ import React, { useEffect, useState } from "react";
 import {
   AlertCircle,
   ArrowLeft,
+  Check,
   CheckCircle2,
   Clock,
   Download,
   Eye,
   EyeOff,
+  FileText,
   FolderOpen,
   TrendingDown,
   X,
@@ -17,7 +19,6 @@ import {
   extractErrorMessage,
   formatBytes,
   formatDuration,
-  pickFiles,
   pickSaveFile,
 } from "@/services/tauriApi";
 import { useToasts } from "@/context/ToastContext";
@@ -47,11 +48,13 @@ export const JobResultBanner: React.FC<JobResultBannerProps> = ({
   const [selectedIdx, setSelectedIdx] = useState(0);
   const [previewOpen, setPreviewOpen] = useState(true);
   const [downloadedPath, setDownloadedPath] = useState<string | null>(null);
+  const [downloadedMap, setDownloadedMap] = useState<Record<string, string>>({});
 
   useEffect(() => {
     setSelectedIdx(0);
     setPreviewOpen(true);
     setDownloadedPath(null);
+    setDownloadedMap({});
   }, [job?.id]);
 
   if (!job && !error) return null;
@@ -96,6 +99,7 @@ export const JobResultBanner: React.FC<JobResultBannerProps> = ({
       if (!dest) return;
       await api.copyFileTo(srcPath, dest);
       setDownloadedPath(dest);
+      setDownloadedMap((prev) => ({ ...prev, [srcPath]: dest }));
       pushToast({
         kind: "success",
         title: "Download concluído",
@@ -106,36 +110,6 @@ export const JobResultBanner: React.FC<JobResultBannerProps> = ({
       pushToast({
         kind: "error",
         title: "Erro ao baixar arquivo",
-        subtitle: extractErrorMessage(e),
-      });
-    }
-  };
-
-  const handleDownloadAll = async () => {
-    if (outputs.length === 0) return;
-    try {
-      const dirs = await pickFiles({
-        directory: true,
-        multiple: false,
-        title: "Escolher pasta para baixar todos os arquivos",
-      });
-      if (!dirs[0]) return;
-      const targetDir = dirs[0].replace(/\\+$/, "");
-      for (const src of outputs) {
-        const name = src.split(/[\\/]/).pop() ?? "arquivo";
-        await api.copyFileTo(src, `${targetDir}\\${name}`);
-      }
-      setDownloadedPath(targetDir);
-      pushToast({
-        kind: "success",
-        title: `${outputs.length} arquivo(s) baixado(s)`,
-        subtitle: targetDir,
-        outputPath: targetDir,
-      });
-    } catch (e) {
-      pushToast({
-        kind: "error",
-        title: "Erro ao baixar arquivos",
         subtitle: extractErrorMessage(e),
       });
     }
@@ -192,7 +166,7 @@ export const JobResultBanner: React.FC<JobResultBannerProps> = ({
       </div>
 
       {/* Explicit Download + Reveal + Preview Toggle Bar */}
-      {activeOutput && (
+      {activeOutput && outputs.length === 1 && (
         <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
           <div className="flex flex-wrap items-center gap-2">
             <button
@@ -201,18 +175,8 @@ export const JobResultBanner: React.FC<JobResultBannerProps> = ({
               className="btn-primary inline-flex items-center gap-1.5 px-4 py-1.5 rounded-xl text-xs cursor-pointer"
             >
               <Download className="w-3.5 h-3.5" />
-              {outputs.length > 1 ? `Baixar: ${activeFileName}` : "Baixar arquivo"}
+              Baixar arquivo
             </button>
-            {outputs.length > 1 && (
-              <button
-                type="button"
-                onClick={handleDownloadAll}
-                className="btn-secondary inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs cursor-pointer"
-              >
-                <Download className="w-3.5 h-3.5 text-[var(--accent-icon)]" />
-                Baixar todos ({outputs.length})
-              </button>
-            )}
             {(!stagedDownloadOnly || downloadedPath) && (
               <button
                 type="button"
@@ -242,30 +206,96 @@ export const JobResultBanner: React.FC<JobResultBannerProps> = ({
         </div>
       )}
 
-      {/* Multi-file selector pills when job generated multiple outputs */}
-      {showPreview && previewOpen && outputs.length > 1 && (
-        <div className="flex flex-wrap items-center gap-1.5 pt-1">
-          {outputs.slice(0, 16).map((out, idx) => {
-            const name = out.split(/[\\/]/).pop() ?? `Arquivo ${idx + 1}`;
-            return (
-              <button
-                key={out}
-                type="button"
-                onClick={() => setSelectedIdx(idx)}
-                className={`px-2.5 py-1 rounded-lg text-[11px] max-w-[200px] truncate cursor-pointer ${
-                  idx === selectedIdx ? "tab-btn-active" : "tab-btn"
-                }`}
-                title={name}
-              >
-                {idx + 1}. {name}
-              </button>
-            );
-          })}
-          {outputs.length > 16 && (
-            <span className="text-[11px] text-muted">
-              +{outputs.length - 16} arquivo(s)
+      {/* Multi-file individual download & preview list */}
+      {outputs.length > 1 && (
+        <div className="space-y-2 pt-1">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-[11px] font-semibold text-sub">
+              {outputs.length} arquivos gerados — clique para visualizar e baixe cada um separadamente:
             </span>
-          )}
+            {showPreview && (
+              <button
+                type="button"
+                onClick={() => setPreviewOpen((v) => !v)}
+                className="btn-secondary inline-flex items-center gap-1.5 px-3 py-1 rounded-xl text-xs cursor-pointer"
+              >
+                {previewOpen ? (
+                  <EyeOff className="w-3.5 h-3.5 text-[var(--accent-icon)]" />
+                ) : (
+                  <Eye className="w-3.5 h-3.5 text-[var(--accent-icon)]" />
+                )}
+                {previewOpen ? "Ocultar prévia" : "Pré-visualizar resultado"}
+              </button>
+            )}
+          </div>
+
+          <div className="space-y-1.5 max-h-56 overflow-y-auto pr-0.5">
+            {outputs.map((out, idx) => {
+              const name = out.split(/[\\/]/).pop() ?? `Arquivo ${idx + 1}`;
+              const isSelected = idx === selectedIdx;
+              const savedTo = downloadedMap[out];
+              return (
+                <div
+                  key={out}
+                  onClick={() => {
+                    setSelectedIdx(idx);
+                    if (showPreview) setPreviewOpen(true);
+                  }}
+                  className={`flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl cursor-pointer transition ${
+                    isSelected ? "option-card-active" : "surface-card border border-subtle hover:opacity-95"
+                  }`}
+                >
+                  <div className="flex items-center gap-2 min-w-0 flex-1">
+                    <div className="w-7 h-7 rounded-lg pill-accent flex items-center justify-center shrink-0">
+                      <FileText className="w-3.5 h-3.5" />
+                    </div>
+                    <div className="min-w-0 flex items-center gap-1.5 flex-wrap">
+                      <span className="text-xs font-medium text-main truncate max-w-[340px]" title={name}>
+                        {idx + 1}. {name}
+                      </span>
+                      {showPreview && isSelected && (
+                        <span className="pill-accent px-1.5 py-0.5 rounded text-[9px] font-semibold shrink-0">
+                          Visualizando
+                        </span>
+                      )}
+                      {savedTo && (
+                        <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[9px] font-semibold shrink-0">
+                          <Check className="w-2.5 h-2.5" />
+                          Baixado
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {savedTo && (
+                      <button
+                        type="button"
+                        onClick={(ev) => {
+                          ev.stopPropagation();
+                          api.revealInExplorer(savedTo);
+                        }}
+                        className="btn-secondary inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] cursor-pointer"
+                      >
+                        <FolderOpen className="w-3 h-3 text-[var(--accent-icon)]" />
+                        Abrir pasta
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={(ev) => {
+                        ev.stopPropagation();
+                        handleDownloadSingle(out);
+                      }}
+                      className="btn-primary inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-[11px] cursor-pointer"
+                    >
+                      <Download className="w-3 h-3" />
+                      {savedTo ? "Baixar novamente" : "Baixar"}
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
         </div>
       )}
 
