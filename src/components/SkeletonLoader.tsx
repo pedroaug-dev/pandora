@@ -91,7 +91,7 @@ export const BatchProgressBar: React.FC<{
       </div>
       <div className="w-full h-2.5 rounded-full surface-subtle overflow-hidden">
         <div
-          className="h-full rounded-full sunfox-gradient transition-all duration-300 ease-out"
+          className="h-full rounded-full pandora-gradient transition-all duration-300 ease-out"
           style={{ width: `${pct}%` }}
         />
       </div>

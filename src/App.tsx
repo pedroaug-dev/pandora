@@ -159,7 +159,7 @@ const AppShell: React.FC = () => {
           {/* Brand */}
           <div className="flex items-center gap-2.5 px-1.5 pt-0.5">
             <img
-              src="/sunfox-logo.png"
+              src={darkMode ? "/pandora-logo-dark.svg" : "/pandora-logo.svg"}
               alt="Pandora"
               className="w-9 h-9 rounded-xl shadow-sm shrink-0"
             />
@@ -168,7 +168,7 @@ const AppShell: React.FC = () => {
                 Pandora
               </div>
               <div className="text-[11px] text-muted mt-0.5">
-                v{overview?.app_version ?? "1.0.0"}
+                v{overview?.app_version ?? "2.0.0"}
               </div>
             </div>
           </div>
@@ -218,7 +218,7 @@ const AppShell: React.FC = () => {
                   onClick={() => navigate(item.id)}
                   className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-[13px] transition cursor-pointer ${
                     active
-                      ? "sunfox-gradient text-white font-semibold shadow-sm"
+                      ? "pandora-gradient text-white font-semibold shadow-sm"
                       : "text-sub hover:bg-[var(--bg-hover)] hover:text-main font-medium"
                   }`}
                 >
@@ -244,11 +244,15 @@ const AppShell: React.FC = () => {
           >
             <span>{darkMode ? "Modo Claro" : "Modo Escuro"}</span>
             {darkMode ? (
-              <Sun className="w-3.5 h-3.5 text-amber-400" />
+              <Sun className="w-3.5 h-3.5 text-sky-400" />
             ) : (
               <Moon className="w-3.5 h-3.5 text-sub" />
             )}
           </button>
+
+          <div className="text-[10px] text-muted text-center pt-0.5">
+            © 2026 Pandora • Todos os direitos reservados
+          </div>
         </div>
       </aside>
 

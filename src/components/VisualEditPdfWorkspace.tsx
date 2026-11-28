@@ -704,10 +704,10 @@ export const VisualEditPdfWorkspace: React.FC<VisualEditPdfWorkspaceProps> = ({
                             isMovingThis ? "cursor-grabbing" : "cursor-move"
                           } ${
                             isSel
-                              ? "ring-2 ring-orange-500"
+                              ? "ring-2 ring-blue-500"
                               : item.kind === "whiteout"
-                              ? "ring-1 ring-dashed ring-zinc-400 hover:ring-orange-400"
-                              : "hover:ring-1 hover:ring-orange-400"
+                              ? "ring-1 ring-dashed ring-zinc-400 hover:ring-sky-400"
+                              : "hover:ring-1 hover:ring-sky-400"
                           }`}
                         >
                           {/* Inner visual layer with element opacity (keeps selection ring & controls crisp) */}
@@ -774,7 +774,7 @@ export const VisualEditPdfWorkspace: React.FC<VisualEditPdfWorkspaceProps> = ({
                               title="Arraste para redimensionar"
                               className="absolute -bottom-2 -right-2 w-5 h-5 flex items-center justify-center cursor-nwse-resize z-10 group"
                             >
-                              <span className="block w-4 h-2 rounded-b-full -rotate-45 sunfox-gradient border border-white shadow-sm group-hover:scale-110 transition-transform" />
+                              <span className="block w-4 h-2 rounded-b-full -rotate-45 pandora-gradient border border-white shadow-sm group-hover:scale-110 transition-transform" />
                             </div>
                           )}
                         </div>
@@ -796,7 +796,7 @@ export const VisualEditPdfWorkspace: React.FC<VisualEditPdfWorkspaceProps> = ({
                               ? "rgba(255,255,255,0.9)"
                               : "rgba(234,88,12,0.12)",
                         }}
-                        className="absolute border-2 border-dashed border-orange-500 rounded-sm pointer-events-none"
+                        className="absolute border-2 border-dashed border-blue-500 rounded-sm pointer-events-none"
                       />
                     )}
 
@@ -888,7 +888,7 @@ export const VisualEditPdfWorkspace: React.FC<VisualEditPdfWorkspaceProps> = ({
                       max="48"
                       value={fontSize}
                       onChange={(e) => setFontSize(Number(e.target.value))}
-                      className="w-full accent-orange-500"
+                      className="w-full accent-blue-600"
                     />
                     <div className="flex items-center gap-2">
                       <span className="text-muted">Cor:</span>
@@ -898,7 +898,7 @@ export const VisualEditPdfWorkspace: React.FC<VisualEditPdfWorkspaceProps> = ({
                           type="button"
                           onClick={() => setInkColor(hex)}
                           className={`w-5 h-5 rounded-full border-2 cursor-pointer ${
-                            inkColor === hex ? "border-orange-500 scale-110" : "border-zinc-300"
+                            inkColor === hex ? "border-blue-500 scale-110" : "border-zinc-300"
                           }`}
                           style={{ backgroundColor: hex }}
                         />
@@ -941,7 +941,7 @@ export const VisualEditPdfWorkspace: React.FC<VisualEditPdfWorkspaceProps> = ({
                           type="button"
                           onClick={() => setInkColor(hex)}
                           className={`w-5 h-5 rounded-full border-2 cursor-pointer ${
-                            inkColor === hex ? "border-orange-500 scale-110" : "border-zinc-300"
+                            inkColor === hex ? "border-blue-500 scale-110" : "border-zinc-300"
                           }`}
                           style={{ backgroundColor: hex }}
                         />
@@ -957,7 +957,7 @@ export const VisualEditPdfWorkspace: React.FC<VisualEditPdfWorkspaceProps> = ({
                         max="6"
                         value={borderWidth}
                         onChange={(e) => setBorderWidth(Number(e.target.value))}
-                        className="w-full accent-orange-500"
+                        className="w-full accent-blue-600"
                       />
                     </div>
                   </div>
@@ -1001,7 +1001,7 @@ export const VisualEditPdfWorkspace: React.FC<VisualEditPdfWorkspaceProps> = ({
                           type="button"
                           onClick={() => setInkColor(hex)}
                           className={`w-5 h-5 rounded-full border-2 cursor-pointer ${
-                            inkColor === hex ? "border-orange-500 scale-110" : "border-zinc-300"
+                            inkColor === hex ? "border-blue-500 scale-110" : "border-zinc-300"
                           }`}
                           style={{ backgroundColor: hex }}
                         />
@@ -1017,7 +1017,7 @@ export const VisualEditPdfWorkspace: React.FC<VisualEditPdfWorkspaceProps> = ({
                         max="8"
                         value={freehandWidth}
                         onChange={(e) => setFreehandWidth(Number(e.target.value))}
-                        className="w-full accent-orange-500"
+                        className="w-full accent-blue-600"
                       />
                     </div>
                   </div>
@@ -1117,7 +1117,7 @@ export const VisualEditPdfWorkspace: React.FC<VisualEditPdfWorkspaceProps> = ({
                     onChange={(e) =>
                       updateItemOpacity(selectedItem.id, Number(e.target.value) / 100)
                     }
-                    className="w-full accent-orange-500 cursor-pointer"
+                    className="w-full accent-blue-600 cursor-pointer"
                   />
                 </div>
               </div>

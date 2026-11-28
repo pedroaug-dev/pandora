@@ -180,7 +180,7 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
                   type="checkbox"
                   checked={semanticOptimize}
                   onChange={(e) => setSemanticOptimize(e.target.checked)}
-                  className="accent-orange-500"
+                  className="accent-blue-600"
                 />
                 <div>
                   <div className="font-semibold text-main">Otimização inteligente</div>
@@ -198,7 +198,7 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
                     max="92"
                     value={semanticQuality}
                     onChange={(e) => setSemanticQuality(parseInt(e.target.value, 10))}
-                    className="ml-2 align-middle accent-orange-500"
+                    className="ml-2 align-middle accent-blue-600"
                   />
                 </div>
               )}
@@ -226,7 +226,7 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
                   max="9"
                   value={level}
                   onChange={(e) => setLevel(parseInt(e.target.value, 10))}
-                  className="w-full mt-2 accent-orange-500"
+                  className="w-full mt-2 accent-blue-600"
                 />
               </div>
 

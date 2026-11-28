@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 360" width="1200" height="360">
+  <defs>
+    <clipPath id="bClip">
+      <rect x="6" y="6" width="228" height="228" rx="54" ry="54"/>
+    </clipPath>
+    <clipPath id="bLeft">
+      <rect x="0" y="0" width="120" height="240"/>
+    </clipPath>
+    <clipPath id="bRight">
+      <rect x="120" y="0" width="120" height="240"/>
+    </clipPath>
+    <linearGradient id="bSkyL" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#13338F"/>
+      <stop offset="55%" stop-color="#1D4ED8"/>
+      <stop offset="100%" stop-color="#1E40AF"/>
+    </linearGradient>
+    <linearGradient id="bSkyR" x1="1" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1D64D8"/>
+      <stop offset="48%" stop-color="#2BA8F0"/>
+      <stop offset="100%" stop-color="#38BDF8"/>
+    </linearGradient>
+    <radialGradient id="bGlowL" cx="120" cy="120" r="106" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.88"/>
+      <stop offset="18%" stop-color="#93C5FD" stop-opacity="0.72"/>
+      <stop offset="50%" stop-color="#3B82F6" stop-opacity="0.38"/>
+      <stop offset="100%" stop-color="#13338F" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="bGlowR" cx="125" cy="116" r="110" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="1"/>
+      <stop offset="20%" stop-color="#E0F2FE" stop-opacity="0.95"/>
+      <stop offset="48%" stop-color="#7DD3FC" stop-opacity="0.62"/>
+      <stop offset="100%" stop-color="#0284C7" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="bBaseL" x1="0" y1="0" x2="0.4" y2="1">
+      <stop offset="0%" stop-color="#091D59"/>
+      <stop offset="100%" stop-color="#123494"/>
+    </linearGradient>
+    <linearGradient id="bBaseR" x1="0" y1="0" x2="0.6" y2="1">
+      <stop offset="0%" stop-color="#1A45C2"/>
+      <stop offset="100%" stop-color="#2563EB"/>
+    </linearGradient>
+    <linearGradient id="bArc" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#7DD3FC" stop-opacity="0.45"/>
+      <stop offset="50%" stop-color="#FFFFFF" stop-opacity="1"/>
+      <stop offset="100%" stop-color="#7DD3FC" stop-opacity="0.45"/>
+    </linearGradient>
+    <radialGradient id="bApex" cx="120" cy="120" r="42" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.92"/>
+      <stop offset="40%" stop-color="#E0F2FE" stop-opacity="0.42"/>
+      <stop offset="100%" stop-color="#38BDF8" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <rect width="1200" height="360" rx="28" fill="#FFFFFF"/>
+
+  <g transform="translate(170, 60)">
+    <g clip-path="url(#bClip)">
+      <rect x="0" y="0" width="120" height="240" fill="url(#bSkyL)"/>
+      <rect x="120" y="0" width="120" height="240" fill="url(#bSkyR)"/>
+      <g clip-path="url(#bLeft)">
+        <circle cx="120" cy="120" r="106" fill="url(#bGlowL)"/>
+        <path d="M 0,138 Q 120,108 240,138 L 240,240 L 0,240 Z" fill="url(#bBaseL)"/>
+      </g>
+      <g clip-path="url(#bRight)">
+        <circle cx="125" cy="116" r="110" fill="url(#bGlowR)"/>
+        <path d="M 0,138 Q 120,108 240,138 L 240,240 L 0,240 Z" fill="url(#bBaseR)"/>
+      </g>
+      <line x1="120" y1="0" x2="120" y2="240" stroke="#040D26" stroke-opacity="0.24" stroke-width="1"/>
+      <path d="M 3,138 Q 120,104 237,138 Q 120,114 3,138 Z" fill="url(#bArc)"/>
+      <circle cx="120" cy="120" r="42" fill="url(#bApex)"/>
+    </g>
+    <rect x="6.75" y="6.75" width="226.5" height="226.5" rx="53.25" ry="53.25" fill="none" stroke="#93C5FD" stroke-opacity="0.45" stroke-width="1.5"/>
+  </g>
+
+  <text x="454" y="218" font-family="'Segoe UI', 'Inter', Arial, sans-serif" font-size="144" font-weight="700" letter-spacing="-4.5" fill="#0B132B">Pandora</text>
+</svg>

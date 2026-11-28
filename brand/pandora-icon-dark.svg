@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <clipPath id="squircleClipDark">
+      <rect x="12" y="12" width="488" height="488" rx="116" ry="116"/>
+    </clipPath>
+    <clipPath id="leftHalfDark">
+      <rect x="0" y="0" width="256" height="512"/>
+    </clipPath>
+    <clipPath id="rightHalfDark">
+      <rect x="256" y="0" width="256" height="512"/>
+    </clipPath>
+
+    <linearGradient id="darkSkyLeft" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#050C1F"/>
+      <stop offset="65%" stop-color="#0B1E4F"/>
+      <stop offset="100%" stop-color="#132F7A"/>
+    </linearGradient>
+    <linearGradient id="darkSkyRight" x1="1" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#0A193B"/>
+      <stop offset="55%" stop-color="#0E255C"/>
+      <stop offset="100%" stop-color="#12327A"/>
+    </linearGradient>
+
+    <radialGradient id="darkBurstLeft" cx="256" cy="256" r="215" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#E0F2FE" stop-opacity="0.72"/>
+      <stop offset="28%" stop-color="#2563EB" stop-opacity="0.62"/>
+      <stop offset="68%" stop-color="#1E3A8A" stop-opacity="0.2"/>
+      <stop offset="100%" stop-color="#050B18" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="darkBurstRight" cx="272" cy="248" r="225" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="1"/>
+      <stop offset="22%" stop-color="#7DD3FC" stop-opacity="0.92"/>
+      <stop offset="52%" stop-color="#0EA5E9" stop-opacity="0.5"/>
+      <stop offset="82%" stop-color="#1D4ED8" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#050B18" stop-opacity="0"/>
+    </radialGradient>
+
+    <linearGradient id="darkBaseLeft" x1="0" y1="0" x2="0.4" y2="1">
+      <stop offset="0%" stop-color="#040914"/>
+      <stop offset="100%" stop-color="#071022"/>
+    </linearGradient>
+    <linearGradient id="darkBaseRight" x1="0" y1="0" x2="0.5" y2="1">
+      <stop offset="0%" stop-color="#0D1D3B"/>
+      <stop offset="60%" stop-color="#0A162E"/>
+      <stop offset="100%" stop-color="#060D1E"/>
+    </linearGradient>
+
+    <linearGradient id="darkArcGrad" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.32"/>
+      <stop offset="30%" stop-color="#BAE6FD" stop-opacity="0.92"/>
+      <stop offset="50%" stop-color="#FFFFFF" stop-opacity="1"/>
+      <stop offset="72%" stop-color="#7DD3FC" stop-opacity="0.92"/>
+      <stop offset="100%" stop-color="#38BDF8" stop-opacity="0.32"/>
+    </linearGradient>
+
+    <radialGradient id="darkApexGlow" cx="256" cy="256" r="88" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.9"/>
+      <stop offset="38%" stop-color="#7DD3FC" stop-opacity="0.42"/>
+      <stop offset="100%" stop-color="#0EA5E9" stop-opacity="0"/>
+    </radialGradient>
+
+    <linearGradient id="darkRimGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#60A5FA" stop-opacity="0.55"/>
+      <stop offset="50%" stop-color="#1E3A8A" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#38BDF8" stop-opacity="0.35"/>
+    </linearGradient>
+  </defs>
+
+  <g clip-path="url(#squircleClipDark)">
+    <rect x="0" y="0" width="256" height="512" fill="url(#darkSkyLeft)"/>
+    <rect x="256" y="0" width="256" height="512" fill="url(#darkSkyRight)"/>
+
+    <g clip-path="url(#leftHalfDark)">
+      <circle cx="256" cy="256" r="215" fill="url(#darkBurstLeft)"/>
+    </g>
+    <g clip-path="url(#rightHalfDark)">
+      <circle cx="272" cy="248" r="225" fill="url(#darkBurstRight)"/>
+    </g>
+
+    <g clip-path="url(#leftHalfDark)">
+      <path d="M 0,294 Q 256,232 512,294 L 512,512 L 0,512 Z" fill="url(#darkBaseLeft)"/>
+    </g>
+    <g clip-path="url(#rightHalfDark)">
+      <path d="M 0,294 Q 256,232 512,294 L 512,512 L 0,512 Z" fill="url(#darkBaseRight)"/>
+    </g>
+
+    <line x1="256" y1="0" x2="256" y2="512" stroke="#000000" stroke-opacity="0.35" stroke-width="2"/>
+
+    <path d="M 8,294 Q 256,222 504,294 Q 256,244 8,294 Z" fill="url(#darkArcGrad)"/>
+    <circle cx="256" cy="256" r="88" fill="url(#darkApexGlow)"/>
+  </g>
+
+  <rect x="13.5" y="13.5" width="485" height="485" rx="114.5" ry="114.5" fill="none" stroke="url(#darkRimGrad)" stroke-width="3.5"/>
+</svg>

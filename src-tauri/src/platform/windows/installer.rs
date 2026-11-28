@@ -123,7 +123,7 @@ pub fn register_context_menu(exe_path: &Path) -> PandoraResult<()> {
 
     // 1. Cascading file context menu (HKCU — requires ZERO admin privileges!)
     let (file_root, _) = hkcu.create_subkey(r"Software\Classes\*\shell\PandoraSunFox")?;
-    file_root.set_value("MUIVerb", &"Pandora (Raposa do Sol)")?;
+    file_root.set_value("MUIVerb", &"Pandora")?;
     file_root.set_value("Icon", &format!("{},0", exe_str))?;
     file_root.set_value("SubCommands", &"")?;
 
@@ -159,9 +159,9 @@ pub fn register_context_menu(exe_path: &Path) -> PandoraResult<()> {
     let (uninst, _) = hkcu.create_subkey(
         r"Software\Microsoft\Windows\CurrentVersion\Uninstall\PandoraSunFox",
     )?;
-    uninst.set_value("DisplayName", &"Pandora — Sun Fox Portable Suite")?;
+    uninst.set_value("DisplayName", &"Pandora — Corporate Document & Media Suite")?;
     uninst.set_value("DisplayVersion", &APP_VERSION)?;
-    uninst.set_value("Publisher", &"Pandora Suite")?;
+    uninst.set_value("Publisher", &"Pedro Augusto Guimarães Santos")?;
     uninst.set_value("DisplayIcon", &format!("{},0", exe_str))?;
     uninst.set_value(
         "InstallLocation",
@@ -365,10 +365,11 @@ pub fn export_to_usb_drive(runtime: &RuntimePaths, drive_letter: &str) -> Pandor
 
     // Helpful README on USB root
     let readme = format!(
-        "Pandora v{} — Suíte Portátil (Raposa do Sol)\r\n\
-         ==============================================\r\n\
+        "Pandora v{} — Corporate Document & Media Suite\r\n\
+         Copyright (c) 2026 Pedro Augusto Guimarães Santos. Todos os direitos reservados.\r\n\
+         =============================================================================\r\n\
          1. Execute Pandora.exe diretamente deste pendrive (zero instalação, sem deixar rastros).\r\n\
-         2. Para instalar neste computador offline (sem admin), abra o app e vá na aba 'Pendrive & PC'.\r\n\
+         2. Para instalar neste computador offline (sem admin), abra o app e vá na aba 'Pendrive e PC'.\r\n\
          3. Pasta engines/: coloque ffmpeg.exe / ffprobe.exe / qpdf.exe para desbloquear vídeo/áudio e PDF/A.\r\n",
         APP_VERSION
     );

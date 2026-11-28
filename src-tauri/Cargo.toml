@@ -1,8 +1,9 @@
 [package]
 name = "pandora"
-version = "1.12.1"
-description = "Pandora — Sun Fox Portable Universal File, PDF, Compression & Media Workstation for Windows 10 & 11"
-authors = ["Pandora Suite"]
+version = "2.0.0"
+description = "Pandora — Corporate Document, PDF, Digital Signature, Compression & Media Suite for Windows 10 & 11"
+authors = ["Pedro Augusto Guimarães Santos"]
+license-file = "../LICENSE"
 edition = "2021"
 
 [lib]

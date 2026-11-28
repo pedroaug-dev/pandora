@@ -170,7 +170,7 @@ export const PortableCenterView: React.FC<PortableCenterViewProps> = ({
                   type="checkbox"
                   checked={installOpts[key]}
                   onChange={(e) => setInstallOpts({ ...installOpts, [key]: e.target.checked })}
-                  className="accent-orange-500"
+                  className="accent-blue-600"
                 />
                 {label}
               </label>

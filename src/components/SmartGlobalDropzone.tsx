@@ -242,7 +242,7 @@ export const SmartGlobalDropzone: React.FC<SmartGlobalDropzoneProps> = ({
           }`}
         >
           <div className="flex items-center gap-4 text-left">
-            <div className="w-12 h-12 rounded-2xl icon-tile-sunfox flex items-center justify-center shrink-0">
+            <div className="w-12 h-12 rounded-2xl icon-tile-brand flex items-center justify-center shrink-0">
               <UploadCloud className="w-6 h-6" />
             </div>
             <div>
@@ -294,7 +294,7 @@ export const SmartGlobalDropzone: React.FC<SmartGlobalDropzoneProps> = ({
       ) : (
         <div
           className={`surface-card rounded-2xl p-5 space-y-4 transition ${
-            dragging ? "ring-2 ring-orange-400" : ""
+            dragging ? "ring-2 ring-sky-400" : ""
           }`}
         >
           {/* Header with detected type */}
