@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 use std::fs::{self, File};
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -4373,7 +4373,8 @@ pub fn annotate_pdf(
     ))
 }
 
-/// Inspects a PKCS#12 / PFX digital certificate (e.g. ICP-Brasil A1) 100% offline via Windows .NET X509Certificate2.
+/// Inspects a PKCS#12 / PFX digital certificate (e.g. ICP-Brasil A1 from Soluti, SERPRO, Certisign, etc.)
+/// 100% offline via Windows .NET X509Certificate2Collection.
 /// Password is passed securely via environment variable `PANDORA_CERT_PASS` (never exposed in process args).
 pub fn inspect_pfx_certificate(cert_path: &Path, password: &str) -> PandoraResult<CertificateInfo> {
     if !cert_path.exists() {
@@ -4387,9 +4388,20 @@ $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 $path = $env:PANDORA_CERT_PATH
 $pwd  = $env:PANDORA_CERT_PASS
-$flags = [System.Security.Cryptography.X509Certificates.X509KeyStorageFlags]::Exportable
-$cert = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2($path, $pwd, $flags)
+$col = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2Collection
 try {
+    try {
+        $col.Import($path, $pwd, [System.Security.Cryptography.X509Certificates.X509KeyStorageFlags]::UserKeySet)
+    } catch {
+        $col.Import($path, $pwd, [System.Security.Cryptography.X509Certificates.X509KeyStorageFlags]::DefaultKeySet)
+    }
+    $cert = $col | Where-Object { $_.HasPrivateKey } | Select-Object -First 1
+    if ($null -eq $cert) {
+        $cert = $col | Select-Object -First 1
+    }
+    if ($null -eq $cert) {
+        throw "Arquivo .pfx/.p12 não contém nenhum certificado válido."
+    }
     $now = Get-Date
     $subjectCn = $cert.GetNameInfo([System.Security.Cryptography.X509Certificates.X509NameType]::SimpleName, $false)
     if ([string]::IsNullOrWhiteSpace($subjectCn)) { $subjectCn = $cert.Subject }
@@ -4411,7 +4423,7 @@ try {
     }
     $obj | ConvertTo-Json -Compress
 } finally {
-    $cert.Dispose()
+    foreach ($c in $col) { $c.Dispose() }
 }
 "#;
 
@@ -4439,40 +4451,61 @@ try {
 }
 
 /// Lists all active personal digital certificates installed on the local Windows machine
-/// (`Cert:\CurrentUser\My` — supports installed A1 AND plugged-in USB Token / Smartcard A3, just like gov.br / browsers).
+/// (`Cert:\CurrentUser\My` and `Cert:\LocalMachine\My` — supports installed A1, USB Token / Smartcard A3
+/// via CSP or CNG/KSP drivers such as Soluti, SafeNet, Watchdata, Bird ID, SERPRO, SERPROID, Certisign,
+/// Valid, Serasa, Safeweb, Vidaas, NeoID, and corporate AD PKI certificates).
 pub fn list_windows_personal_certificates() -> PandoraResult<Vec<CertificateInfo>> {
     let ps_script = r#"
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
-$store = New-Object System.Security.Cryptography.X509Certificates.X509Store('My', 'CurrentUser')
-$store.Open([System.Security.Cryptography.X509Certificates.OpenFlags]::ReadOnly)
+$seen = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
 $list = @()
-try {
-    $now = Get-Date
-    foreach ($cert in $store.Certificates) {
-        if (-not $cert.HasPrivateKey) { continue }
-        $subjectCn = $cert.GetNameInfo([System.Security.Cryptography.X509Certificates.X509NameType]::SimpleName, $false)
-        if ([string]::IsNullOrWhiteSpace($subjectCn)) { $subjectCn = $cert.Subject }
-        $issuerCn = $cert.GetNameInfo([System.Security.Cryptography.X509Certificates.X509NameType]::SimpleName, $true)
-        if ([string]::IsNullOrWhiteSpace($issuerCn)) { $issuerCn = $cert.Issuer }
-        $sha256 = [System.BitConverter]::ToString(([System.Security.Cryptography.SHA256]::Create()).ComputeHash($cert.RawData)).Replace('-', '')
-        $list += [PSCustomObject]@{
-            source = 'windows_store'
-            thumbprint = $cert.Thumbprint
-            path = "Cert:\CurrentUser\My\$($cert.Thumbprint)"
-            subject_cn = $subjectCn
-            issuer_cn = $issuerCn
-            serial_number = $cert.SerialNumber
-            thumbprint_sha256 = $sha256
-            valid_from = $cert.NotBefore.ToString('dd/MM/yyyy')
-            valid_to = $cert.NotAfter.ToString('dd/MM/yyyy')
-            is_valid_now = ($now -ge $cert.NotBefore -and $now -le $cert.NotAfter)
-            has_private_key = $cert.HasPrivateKey
+$now = Get-Date
+
+foreach ($loc in @('CurrentUser', 'LocalMachine')) {
+    $store = New-Object System.Security.Cryptography.X509Certificates.X509Store('My', $loc)
+    try {
+        $store.Open([System.Security.Cryptography.X509Certificates.OpenFlags]::ReadOnly)
+        foreach ($cert in $store.Certificates) {
+            if (-not $cert.HasPrivateKey) { continue }
+            if ([string]::IsNullOrWhiteSpace($cert.Thumbprint) -or -not $seen.Add($cert.Thumbprint)) { continue }
+
+            # Skip pure CA root/intermediate certs if accidentally placed in Personal store
+            $isCa = $false
+            foreach ($ext in $cert.Extensions) {
+                if ($ext -is [System.Security.Cryptography.X509Certificates.X509BasicConstraintsExtension] -and $ext.CertificateAuthority) {
+                    $isCa = $true
+                    break
+                }
+            }
+            if ($isCa) { continue }
+
+            $subjectCn = $cert.GetNameInfo([System.Security.Cryptography.X509Certificates.X509NameType]::SimpleName, $false)
+            if ([string]::IsNullOrWhiteSpace($subjectCn)) { $subjectCn = $cert.Subject }
+            $issuerCn = $cert.GetNameInfo([System.Security.Cryptography.X509Certificates.X509NameType]::SimpleName, $true)
+            if ([string]::IsNullOrWhiteSpace($issuerCn)) { $issuerCn = $cert.Issuer }
+            $sha256 = [System.BitConverter]::ToString(([System.Security.Cryptography.SHA256]::Create()).ComputeHash($cert.RawData)).Replace('-', '')
+            $list += [PSCustomObject]@{
+                source = 'windows_store'
+                thumbprint = $cert.Thumbprint
+                path = "Cert:\$loc\My\$($cert.Thumbprint)"
+                subject_cn = $subjectCn
+                issuer_cn = $issuerCn
+                serial_number = $cert.SerialNumber
+                thumbprint_sha256 = $sha256
+                valid_from = $cert.NotBefore.ToString('dd/MM/yyyy')
+                valid_to = $cert.NotAfter.ToString('dd/MM/yyyy')
+                is_valid_now = ($now -ge $cert.NotBefore -and $now -le $cert.NotAfter)
+                has_private_key = $cert.HasPrivateKey
+            }
         }
+    } catch {
+        # Ignore inaccessible machine store gracefully
+    } finally {
+        try { $store.Close() } catch {}
     }
-} finally {
-    $store.Close()
 }
+
 if ($list.Count -eq 0) {
     '[]'
 } elseif ($list.Count -eq 1) {
@@ -4511,51 +4544,366 @@ enum SigningCertSource<'a> {
     WindowsStore { thumbprint: &'a str },
 }
 
-/// Computes a detached PKCS#7 / CMS DER signature over raw bytes using built-in Windows .NET SignedCms
-/// from either an imported `.pfx`/`.p12` file OR an active certificate installed in Windows (`Cert:\CurrentUser\My`).
+/// Computes a detached PKCS#7 / CMS DER signature (SHA-256 + PAdES-B-B `id-aa-signingCertificateV2`
+/// + `signingTime` + full certificate chain) using native Windows `crypt32.dll::CryptSignMessage`.
+///
+/// Why native `CryptSignMessage`:
+/// - Works universally with BOTH modern **CNG / KSP** providers (Soluti Bird ID, SERPRO SERPROID,
+///   SafeNet eToken 5110+, G&D Starsign CNG, SmartCard Minidriver, ECDSA & RSA-4096) AND legacy
+///   **CryptoAPI CSP** tokens (Soluti, SERPRO, Certisign, Valid, Serasa, Safeweb, Watchdata, Oberthur).
+/// - Keeps `dwFlags = 0` (non-silent) so A3 hardware tokens and cloud signers display their native PIN prompt.
+/// - Includes an automatic `.NET SignedCms` fallback in case a locked-down GPO/AppLocker blocks `Add-Type`.
 fn compute_pkcs7_detached_windows(
     payload_path: &Path,
     source: SigningCertSource<'_>,
 ) -> PandoraResult<Vec<u8>> {
     let ps_script = r#"
 $ErrorActionPreference = 'Stop'
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 Add-Type -AssemblyName System.Security
+
 $mode     = $env:PANDORA_CERT_MODE
 $dataPath = $env:PANDORA_SIGN_PAYLOAD
 $cert     = $null
 $store    = $null
+$pfxCol   = $null
+$chainObj = $null
+
+function Build-SigningCertV2Der([byte[]]$rawCert) {
+    $sha = [System.Security.Cryptography.SHA256]::Create()
+    try {
+        $hash = $sha.ComputeHash($rawCert)
+    } finally {
+        $sha.Dispose()
+    }
+    $der = New-Object byte[] 40
+    $der[0] = 0x30; $der[1] = 0x26
+    $der[2] = 0x30; $der[3] = 0x24
+    $der[4] = 0x30; $der[5] = 0x22
+    $der[6] = 0x04; $der[7] = 0x20
+    [System.Buffer]::BlockCopy($hash, 0, $der, 8, 32)
+    return $der
+}
+
 try {
+    $extraCerts = New-Object 'System.Collections.Generic.List[System.Security.Cryptography.X509Certificates.X509Certificate2]'
+
     if ($mode -eq 'store') {
         $thumb = $env:PANDORA_CERT_THUMB
-        $store = New-Object System.Security.Cryptography.X509Certificates.X509Store('My', 'CurrentUser')
-        $store.Open([System.Security.Cryptography.X509Certificates.OpenFlags]::ReadOnly)
-        $found = $store.Certificates.Find([System.Security.Cryptography.X509Certificates.X509FindType]::FindByThumbprint, $thumb, $false)
-        if ($found.Count -eq 0) {
-            throw "Certificado selecionado não foi encontrado no repositório do Windows (verifique se o token USB/certificado está conectado)."
+        foreach ($loc in @('CurrentUser', 'LocalMachine')) {
+            $candidateStore = New-Object System.Security.Cryptography.X509Certificates.X509Store('My', $loc)
+            try {
+                $candidateStore.Open([System.Security.Cryptography.X509Certificates.OpenFlags]::ReadOnly)
+                $found = $candidateStore.Certificates.Find([System.Security.Cryptography.X509Certificates.X509FindType]::FindByThumbprint, $thumb, $false)
+                if ($found.Count -gt 0) {
+                    $store = $candidateStore
+                    $cert  = $found[0]
+                    break
+                } else {
+                    $candidateStore.Close()
+                }
+            } catch {
+                try { $candidateStore.Close() } catch {}
+            }
         }
-        $cert = $found[0]
+        if ($null -eq $cert) {
+            throw "Certificado selecionado não foi encontrado no repositório do Windows (verifique se o token USB/driver está conectado)."
+        }
     } else {
         $certPath = $env:PANDORA_CERT_PATH
         $pwd      = $env:PANDORA_CERT_PASS
-        $flags    = [System.Security.Cryptography.X509Certificates.X509KeyStorageFlags]::Exportable
-        $cert     = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2($certPath, $pwd, $flags)
+        $pfxCol   = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2Collection
+        try {
+            $pfxCol.Import($certPath, $pwd, [System.Security.Cryptography.X509Certificates.X509KeyStorageFlags]::UserKeySet)
+        } catch {
+            $pfxCol.Import($certPath, $pwd, [System.Security.Cryptography.X509Certificates.X509KeyStorageFlags]::DefaultKeySet)
+        }
+        $cert = $pfxCol | Where-Object { $_.HasPrivateKey } | Select-Object -First 1
+        if ($null -eq $cert) {
+            throw "O arquivo .pfx/.p12 não contém uma chave privada válida para assinatura."
+        }
+        foreach ($c in $pfxCol) {
+            $extraCerts.Add($c)
+        }
     }
 
     if (-not $cert.HasPrivateKey) {
         throw "O certificado selecionado não possui chave privada para assinatura."
     }
+
+    # Build full offline certificate chain (ICP-Brasil intermediates + root when present)
+    $chainCerts = New-Object 'System.Collections.Generic.List[System.Security.Cryptography.X509Certificates.X509Certificate2]'
+    $seenThumbs = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
+    $chainCerts.Add($cert)
+    if (-not [string]::IsNullOrEmpty($cert.Thumbprint)) { [void]$seenThumbs.Add($cert.Thumbprint) }
+
+    $chainObj = New-Object System.Security.Cryptography.X509Certificates.X509Chain
+    $chainObj.ChainPolicy.RevocationMode = [System.Security.Cryptography.X509Certificates.X509RevocationMode]::NoCheck
+    $chainObj.ChainPolicy.VerificationFlags = [System.Security.Cryptography.X509Certificates.X509VerificationFlags]::AllFlags
+    foreach ($ec in $extraCerts) {
+        [void]$chainObj.ChainPolicy.ExtraStore.Add($ec)
+    }
+    try {
+        [void]$chainObj.Build($cert)
+        foreach ($el in $chainObj.ChainElements) {
+            $cc = $el.Certificate
+            if ($null -ne $cc -and -not [string]::IsNullOrEmpty($cc.Thumbprint) -and $seenThumbs.Add($cc.Thumbprint)) {
+                $chainCerts.Add($cc)
+            }
+        }
+    } catch {}
+    foreach ($ec in $extraCerts) {
+        if ($null -ne $ec -and -not [string]::IsNullOrEmpty($ec.Thumbprint) -and $seenThumbs.Add($ec.Thumbprint)) {
+            $chainCerts.Add($ec)
+        }
+    }
+
     $bytes = [System.IO.File]::ReadAllBytes($dataPath)
-    $contentInfo = New-Object System.Security.Cryptography.Pkcs.ContentInfo(,$bytes)
-    $signedCms   = New-Object System.Security.Cryptography.Pkcs.SignedCms($contentInfo, $true)
-    $signer      = New-Object System.Security.Cryptography.Pkcs.CmsSigner($cert)
-    $signer.IncludeOption = [System.Security.Cryptography.X509Certificates.X509IncludeOption]::ExcludeRoot
-    $signer.DigestAlgorithm = New-Object System.Security.Cryptography.Oid('2.16.840.1.101.3.4.2.1')
-    $signedCms.ComputeSignature($signer)
-    $der = $signedCms.Encode()
+    $der = $null
+
+    # Primary Engine: Native Win32 crypt32.dll::CryptSignMessage (full CNG/KSP + CSP + PIN prompt + PAdES-B-B)
+    $win32Ready = $false
+    try {
+        if (-not ('PandoraWin32CmsSigner' -as [type])) {
+            Add-Type -TypeDefinition @"
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
+
+public static class PandoraWin32CmsSigner
+{
+    private const uint X509_ASN_ENCODING = 0x00000001;
+    private const uint PKCS_7_ASN_ENCODING = 0x00010000;
+    private const uint ENCODING = X509_ASN_ENCODING | PKCS_7_ASN_ENCODING;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct CRYPT_ALGORITHM_IDENTIFIER
+    {
+        [MarshalAs(UnmanagedType.LPStr)]
+        public string pszObjId;
+        public CRYPT_INTEGER_BLOB Parameters;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct CRYPT_INTEGER_BLOB
+    {
+        public uint cbData;
+        public IntPtr pbData;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct CRYPT_ATTRIBUTE
+    {
+        [MarshalAs(UnmanagedType.LPStr)]
+        public string pszObjId;
+        public uint cValue;
+        public IntPtr rgValue;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct CRYPT_SIGN_MESSAGE_PARA
+    {
+        public uint cbSize;
+        public uint dwMsgEncodingType;
+        public IntPtr pSigningCert;
+        public CRYPT_ALGORITHM_IDENTIFIER HashAlgorithm;
+        public IntPtr pvHashAuxInfo;
+        public uint cMsgCert;
+        public IntPtr rgpMsgCert;
+        public uint cMsgCrl;
+        public IntPtr rgpMsgCrl;
+        public uint cAuthAttr;
+        public IntPtr rgAuthAttr;
+        public uint cUnauthAttr;
+        public IntPtr rgUnauthAttr;
+        public uint dwFlags;
+        public uint dwInnerContentType;
+    }
+
+    [DllImport("crypt32.dll", SetLastError = true)]
+    private static extern bool CryptSignMessage(
+        ref CRYPT_SIGN_MESSAGE_PARA pSignPara,
+        bool fDetachedSignature,
+        uint cToBeSigned,
+        IntPtr[] rgpbToBeSigned,
+        uint[] rgcbToBeSigned,
+        byte[] pbSignedBlob,
+        ref uint pcbSignedBlob
+    );
+
+    private static byte[] BuildUtcSigningTimeDer(DateTime utcNow)
+    {
+        string s = utcNow.ToString("yyMMddHHmmss") + "Z";
+        byte[] ascii = System.Text.Encoding.ASCII.GetBytes(s);
+        byte[] der = new byte[2 + ascii.Length];
+        der[0] = 0x17;
+        der[1] = (byte)ascii.Length;
+        Buffer.BlockCopy(ascii, 0, der, 2, ascii.Length);
+        return der;
+    }
+
+    public static byte[] SignDetached(byte[] payload, X509Certificate2 signerCert, X509Certificate2[] chainCerts, byte[] sigCertV2Der, string hashOid)
+    {
+        var allocations = new List<IntPtr>();
+        var handles = new List<GCHandle>();
+        IntPtr rgAuthAttr = IntPtr.Zero;
+        int attrCount = 0;
+        int attrSize = Marshal.SizeOf(typeof(CRYPT_ATTRIBUTE));
+        try
+        {
+            var certPtrs = new List<IntPtr>();
+            var seenThumbs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            certPtrs.Add(signerCert.Handle);
+            if (!string.IsNullOrEmpty(signerCert.Thumbprint)) seenThumbs.Add(signerCert.Thumbprint);
+            if (chainCerts != null)
+            {
+                foreach (var c in chainCerts)
+                {
+                    if (c == null) continue;
+                    if (!string.IsNullOrEmpty(c.Thumbprint) && !seenThumbs.Add(c.Thumbprint)) continue;
+                    certPtrs.Add(c.Handle);
+                }
+            }
+
+            IntPtr rgpMsgCert = Marshal.AllocHGlobal(IntPtr.Size * certPtrs.Count);
+            allocations.Add(rgpMsgCert);
+            for (int i = 0; i < certPtrs.Count; i++)
+            {
+                Marshal.WriteIntPtr(rgpMsgCert, i * IntPtr.Size, certPtrs[i]);
+            }
+
+            byte[] sigTimeDer = BuildUtcSigningTimeDer(DateTime.UtcNow);
+            IntPtr sigTimeBuf = Marshal.AllocHGlobal(sigTimeDer.Length);
+            allocations.Add(sigTimeBuf);
+            Marshal.Copy(sigTimeDer, 0, sigTimeBuf, sigTimeDer.Length);
+
+            IntPtr sigCertV2Buf = Marshal.AllocHGlobal(sigCertV2Der.Length);
+            allocations.Add(sigCertV2Buf);
+            Marshal.Copy(sigCertV2Der, 0, sigCertV2Buf, sigCertV2Der.Length);
+
+            int blobSize = Marshal.SizeOf(typeof(CRYPT_INTEGER_BLOB));
+            IntPtr sigTimeBlobPtr = Marshal.AllocHGlobal(blobSize);
+            allocations.Add(sigTimeBlobPtr);
+            Marshal.StructureToPtr(new CRYPT_INTEGER_BLOB { cbData = (uint)sigTimeDer.Length, pbData = sigTimeBuf }, sigTimeBlobPtr, false);
+
+            IntPtr sigCertV2BlobPtr = Marshal.AllocHGlobal(blobSize);
+            allocations.Add(sigCertV2BlobPtr);
+            Marshal.StructureToPtr(new CRYPT_INTEGER_BLOB { cbData = (uint)sigCertV2Der.Length, pbData = sigCertV2Buf }, sigCertV2BlobPtr, false);
+
+            var attrs = new CRYPT_ATTRIBUTE[]
+            {
+                new CRYPT_ATTRIBUTE { pszObjId = "1.2.840.113549.1.9.5", cValue = 1, rgValue = sigTimeBlobPtr },
+                new CRYPT_ATTRIBUTE { pszObjId = "1.2.840.113549.1.9.16.2.47", cValue = 1, rgValue = sigCertV2BlobPtr },
+            };
+            attrCount = attrs.Length;
+            rgAuthAttr = Marshal.AllocHGlobal(attrSize * attrCount);
+            for (int i = 0; i < attrCount; i++)
+            {
+                Marshal.StructureToPtr(attrs[i], IntPtr.Add(rgAuthAttr, i * attrSize), false);
+            }
+
+            var para = new CRYPT_SIGN_MESSAGE_PARA
+            {
+                cbSize = (uint)Marshal.SizeOf(typeof(CRYPT_SIGN_MESSAGE_PARA)),
+                dwMsgEncodingType = ENCODING,
+                pSigningCert = signerCert.Handle,
+                HashAlgorithm = new CRYPT_ALGORITHM_IDENTIFIER
+                {
+                    pszObjId = hashOid,
+                    Parameters = new CRYPT_INTEGER_BLOB { cbData = 0, pbData = IntPtr.Zero }
+                },
+                pvHashAuxInfo = IntPtr.Zero,
+                cMsgCert = (uint)certPtrs.Count,
+                rgpMsgCert = rgpMsgCert,
+                cMsgCrl = 0,
+                rgpMsgCrl = IntPtr.Zero,
+                cAuthAttr = (uint)attrCount,
+                rgAuthAttr = rgAuthAttr,
+                cUnauthAttr = 0,
+                rgUnauthAttr = IntPtr.Zero,
+                dwFlags = 0,
+                dwInnerContentType = 0
+            };
+
+            GCHandle payloadHandle = GCHandle.Alloc(payload, GCHandleType.Pinned);
+            handles.Add(payloadHandle);
+            IntPtr[] rgpb = new IntPtr[] { payloadHandle.AddrOfPinnedObject() };
+            uint[] rgcb = new uint[] { (uint)payload.Length };
+
+            uint cbSigned = 0;
+            if (!CryptSignMessage(ref para, true, 1, rgpb, rgcb, null, ref cbSigned))
+            {
+                int err = Marshal.GetLastWin32Error();
+                throw new System.ComponentModel.Win32Exception(err, "WIN32_ERR_0x" + err.ToString("X8"));
+            }
+
+            byte[] signedBlob = new byte[cbSigned];
+            if (!CryptSignMessage(ref para, true, 1, rgpb, rgcb, signedBlob, ref cbSigned))
+            {
+                int err = Marshal.GetLastWin32Error();
+                throw new System.ComponentModel.Win32Exception(err, "WIN32_ERR_0x" + err.ToString("X8"));
+            }
+
+            if (cbSigned < signedBlob.Length)
+            {
+                Array.Resize(ref signedBlob, (int)cbSigned);
+            }
+            return signedBlob;
+        }
+        finally
+        {
+            if (rgAuthAttr != IntPtr.Zero)
+            {
+                for (int i = 0; i < attrCount; i++)
+                {
+                    Marshal.DestroyStructure(IntPtr.Add(rgAuthAttr, i * attrSize), typeof(CRYPT_ATTRIBUTE));
+                }
+                Marshal.FreeHGlobal(rgAuthAttr);
+            }
+            foreach (var h in handles) { if (h.IsAllocated) h.Free(); }
+            foreach (var p in allocations) { Marshal.FreeHGlobal(p); }
+        }
+    }
+}
+"@
+        }
+        $win32Ready = $true
+    } catch {
+        $win32Ready = $false
+    }
+
+    $sigCertV2Der = Build-SigningCertV2Der $cert.RawData
+
+    if ($win32Ready) {
+        $der = [PandoraWin32CmsSigner]::SignDetached($bytes, $cert, $chainCerts.ToArray(), $sigCertV2Der, '2.16.840.1.101.3.4.2.1')
+    } else {
+        # Fallback when GPO/AppLocker disables inline C# compilation: .NET SignedCms with PAdES attributes + WholeChain
+        $contentInfo = New-Object System.Security.Cryptography.Pkcs.ContentInfo(,$bytes)
+        $signedCms   = New-Object System.Security.Cryptography.Pkcs.SignedCms($contentInfo, $true)
+        $signer      = New-Object System.Security.Cryptography.Pkcs.CmsSigner($cert)
+        $signer.IncludeOption = [System.Security.Cryptography.X509Certificates.X509IncludeOption]::WholeChain
+        $signer.DigestAlgorithm = New-Object System.Security.Cryptography.Oid('2.16.840.1.101.3.4.2.1')
+        foreach ($cc in $chainCerts) {
+            if ($cc.Thumbprint -ne $cert.Thumbprint) {
+                [void]$signer.Certificates.Add($cc)
+            }
+        }
+        [void]$signer.SignedAttributes.Add((New-Object System.Security.Cryptography.Pkcs.Pkcs9SigningTime([DateTime]::UtcNow)))
+        $scv2Oid = New-Object System.Security.Cryptography.Oid('1.2.840.113549.1.9.16.2.47')
+        [void]$signer.SignedAttributes.Add((New-Object System.Security.Cryptography.AsnEncodedData($scv2Oid, $sigCertV2Der)))
+        $signedCms.ComputeSignature($signer, $false)
+        $der = $signedCms.Encode()
+    }
+
     [System.Convert]::ToBase64String($der)
 } finally {
-    if ($store -ne $null) { $store.Close() }
-    if ($mode -ne 'store' -and $cert -ne $null) { $cert.Dispose() }
+    if ($null -ne $chainObj) { try { $chainObj.Reset() } catch {} }
+    if ($null -ne $store) { try { $store.Close() } catch {} }
+    if ($null -ne $pfxCol) {
+        foreach ($c in $pfxCol) { try { $c.Dispose() } catch {} }
+    }
 }
 "#;
 
@@ -4578,10 +4926,20 @@ try {
 
     if !out.status.success() {
         let stderr = String::from_utf8_lossy(&out.stderr).trim().to_string();
-        return Err(PandoraError::Pdf(format!(
-            "Falha ao gerar assinatura criptográfica PKCS#7: {}",
-            stderr.lines().next().unwrap_or("erro desconhecido")
-        )));
+        let upper = stderr.to_uppercase();
+        let friendly = if upper.contains("8010006E") || upper.contains("800704C7") || upper.contains("CANCEL") {
+            "Assinatura cancelada na tela de PIN do certificado/token.".to_string()
+        } else if upper.contains("8010006B") || upper.contains("8010006C") {
+            "PIN incorreto ou token A3 bloqueado. Verifique o PIN do seu certificado.".to_string()
+        } else if upper.contains("80090016") || upper.contains("80090010") || upper.contains("80100069") {
+            "Chave privada inacessível. Verifique se o token USB / cartão / aplicativo (Soluti Bird ID / SERPROID) está conectado e ativo.".to_string()
+        } else {
+            format!(
+                "Falha ao gerar assinatura criptográfica PKCS#7: {}",
+                stderr.lines().next().unwrap_or("erro desconhecido")
+            )
+        };
+        return Err(PandoraError::Pdf(friendly));
     }
 
     let b64 = String::from_utf8_lossy(&out.stdout).trim().to_string();
@@ -4590,22 +4948,488 @@ try {
         .map_err(|e| PandoraError::Pdf(format!("Assinatura CMS inválida: {}", e)))
 }
 
-/// Embeds a genuine ISO 32000-1 cryptographic `/Type /Sig` (`/SubFilter /adbe.pkcs7.detached`)
-/// signature into `out_path` using either a `.pfx`/`.p12` file OR an active Windows machine certificate.
+/// Detects whether a loaded PDF already contains at least one cryptographic digital signature.
+/// When true, new signatures MUST be appended via ISO 32000-1 Incremental Update so prior signatures remain valid.
+fn has_existing_digital_signature(doc: &Document) -> bool {
+    doc.objects.values().any(|obj| {
+        if let Ok(dict) = obj.as_dict() {
+            let is_sig_type = dict
+                .get(b"Type")
+                .ok()
+                .and_then(|o| o.as_name().ok())
+                .map(|n| n == b"Sig")
+                .unwrap_or(false);
+            let is_sig_field = dict
+                .get(b"FT")
+                .ok()
+                .and_then(|o| o.as_name().ok())
+                .map(|n| n == b"Sig")
+                .unwrap_or(false)
+                && dict.has(b"V");
+            is_sig_type || is_sig_field
+        } else {
+            false
+        }
+    })
+}
+
+/// Finds the byte offset declared by the last `startxref` marker in raw PDF bytes.
+fn find_last_startxref(pdf_bytes: &[u8]) -> Option<usize> {
+    let tail_start = pdf_bytes.len().saturating_sub(2048);
+    let tail = &pdf_bytes[tail_start..];
+    let needle = b"startxref";
+    let rel_pos = tail.windows(needle.len()).rposition(|w| w == needle)?;
+    let mut i = tail_start + rel_pos + needle.len();
+    while i < pdf_bytes.len() && pdf_bytes[i].is_ascii_whitespace() {
+        i += 1;
+    }
+    let num_start = i;
+    while i < pdf_bytes.len() && pdf_bytes[i].is_ascii_digit() {
+        i += 1;
+    }
+    if i == num_start {
+        return None;
+    }
+    std::str::from_utf8(&pdf_bytes[num_start..i])
+        .ok()
+        .and_then(|s| s.parse::<usize>().ok())
+}
+
+/// Returns true if the PDF XRef at `offset` is a PDF 1.5+ Cross-Reference Stream (`/Type /XRef`)
+/// rather than a classic `xref` table.
+fn is_xref_stream_at(pdf_bytes: &[u8], offset: usize) -> bool {
+    if offset >= pdf_bytes.len() {
+        return false;
+    }
+    let mut i = offset;
+    while i < pdf_bytes.len() && pdf_bytes[i].is_ascii_whitespace() {
+        i += 1;
+    }
+    !pdf_bytes[i..].starts_with(b"xref")
+}
+
+/// Embeds a base64 PNG (with alpha transparency via `/SMask`) as a reusable PDF Image XObject.
+fn embed_base64_png_xobject(
+    doc: &mut Document,
+    b64: &str,
+    cache: &mut HashMap<[u8; 32], ObjectId>,
+) -> PandoraResult<ObjectId> {
+    let clean_b64 = b64.split(',').last().unwrap_or(b64);
+    let img_hash = *blake3::hash(clean_b64.as_bytes()).as_bytes();
+    if let Some(&cached) = cache.get(&img_hash) {
+        return Ok(cached);
+    }
+    let png_bytes = base64::engine::general_purpose::STANDARD
+        .decode(clean_b64)
+        .map_err(|e| PandoraError::Image(format!("Base64 inválido: {}", e)))?;
+    let dyn_img = image::load_from_memory(&png_bytes)
+        .map_err(|e| PandoraError::Image(e.to_string()))?;
+    let rgba = dyn_img.to_rgba8();
+    let (iw, ih) = rgba.dimensions();
+
+    let mut rgb_raw = Vec::with_capacity((iw * ih * 3) as usize);
+    let mut alpha_raw = Vec::with_capacity((iw * ih) as usize);
+    for p in rgba.pixels() {
+        rgb_raw.push(p[0]);
+        rgb_raw.push(p[1]);
+        rgb_raw.push(p[2]);
+        alpha_raw.push(p[3]);
+    }
+
+    let rgb_compressed = zlib_compress_best(&rgb_raw)
+        .ok_or_else(|| PandoraError::Image("Falha ao comprimir RGB".into()))?;
+    let alpha_compressed = zlib_compress_best(&alpha_raw)
+        .ok_or_else(|| PandoraError::Image("Falha ao comprimir Alpha".into()))?;
+
+    let smask_id = doc.add_object(Stream::new(
+        dictionary! {
+            "Type" => "XObject",
+            "Subtype" => "Image",
+            "Width" => iw as i64,
+            "Height" => ih as i64,
+            "ColorSpace" => "DeviceGray",
+            "BitsPerComponent" => 8i64,
+            "Filter" => "FlateDecode",
+            "Length" => alpha_compressed.len() as i64,
+        },
+        alpha_compressed,
+    ));
+
+    let img_id = doc.add_object(Stream::new(
+        dictionary! {
+            "Type" => "XObject",
+            "Subtype" => "Image",
+            "Width" => iw as i64,
+            "Height" => ih as i64,
+            "ColorSpace" => "DeviceRGB",
+            "BitsPerComponent" => 8i64,
+            "Filter" => "FlateDecode",
+            "SMask" => smask_id,
+            "Length" => rgb_compressed.len() as i64,
+        },
+        rgb_compressed,
+    ));
+    cache.insert(img_hash, img_id);
+    Ok(img_id)
+}
+
+/// Builds a PDF Form XObject Appearance Stream (`/AP /N`) that draws a signature/seal PNG
+/// cleanly inside `[0, 0, rect_w, rect_h]`. Used both for clickable `/FT /Sig` Widgets (Adobe standard)
+/// and non-destructive `/Subtype /Stamp` annotations in multi-signature Incremental Updates.
+fn build_png_appearance_form(
+    doc: &mut Document,
+    img_id: ObjectId,
+    rect_w: f32,
+    rect_h: f32,
+) -> ObjectId {
+    let ops = vec![
+        Operation::new("q", vec![]),
+        Operation::new(
+            "cm",
+            vec![
+                rect_w.into(),
+                0.into(),
+                0.into(),
+                rect_h.into(),
+                0.into(),
+                0.into(),
+            ],
+        ),
+        Operation::new("Do", vec![Object::Name(b"SigImg".to_vec())]),
+        Operation::new("Q", vec![]),
+    ];
+    let content_bytes = Content { operations: ops }.encode().unwrap_or_default();
+    let resources = dictionary! {
+        "XObject" => dictionary! {
+            "SigImg" => Object::Reference(img_id),
+        },
+    };
+    doc.add_object(Stream::new(
+        dictionary! {
+            "Type" => "XObject",
+            "Subtype" => "Form",
+            "FormType" => 1i64,
+            "BBox" => Object::Array(vec![0.into(), 0.into(), rect_w.into(), rect_h.into()]),
+            "Resources" => Object::Dictionary(resources),
+            "Length" => content_bytes.len() as i64,
+        },
+        content_bytes,
+    ))
+}
+
+/// Computes PDF page coordinates `[x1, y1, x2, y2]` for a normalized visual overlay.
+fn overlay_pdf_rect(doc: &Document, page_id: ObjectId, ov: &PdfVisualOverlay) -> (f32, f32, f32, f32) {
+    let (pw, ph, _) = get_page_box(doc, page_id);
+    let rect_w = (ov.w_norm * pw).max(16.0);
+    let rect_h = (ov.h_norm * ph).max(12.0);
+    let x1 = (ov.x_norm * pw).clamp(0.0, (pw - rect_w).max(0.0));
+    let y1 = (ph - (ov.y_norm * ph) - rect_h).clamp(0.0, (ph - rect_h).max(0.0));
+    (x1, y1, x1 + rect_w, y1 + rect_h)
+}
+
+/// Safely appends an annotation reference to a page's `/Annots` array, properly handling both
+/// inline arrays and indirect `/Annots` array objects without discarding prior annotations/signatures.
+fn append_page_annotation(
+    doc: &mut Document,
+    page_id: ObjectId,
+    annot_id: ObjectId,
+    dirty_ids: &mut BTreeSet<ObjectId>,
+) {
+    let existing_annots = doc
+        .get_dictionary(page_id)
+        .ok()
+        .and_then(|d| d.get(b"Annots").ok())
+        .cloned();
+
+    match existing_annots {
+        Some(Object::Reference(arr_id)) => {
+            if let Ok(Object::Array(arr)) = doc.get_object_mut(arr_id) {
+                arr.push(Object::Reference(annot_id));
+                dirty_ids.insert(arr_id);
+                return;
+            }
+            if let Ok(pdict) = doc.get_dictionary_mut(page_id) {
+                pdict.set("Annots", Object::Array(vec![Object::Reference(annot_id)]));
+                dirty_ids.insert(page_id);
+            }
+        }
+        Some(Object::Array(mut arr)) => {
+            arr.push(Object::Reference(annot_id));
+            if let Ok(pdict) = doc.get_dictionary_mut(page_id) {
+                pdict.set("Annots", Object::Array(arr));
+                dirty_ids.insert(page_id);
+            }
+        }
+        _ => {
+            if let Ok(pdict) = doc.get_dictionary_mut(page_id) {
+                pdict.set("Annots", Object::Array(vec![Object::Reference(annot_id)]));
+                dirty_ids.insert(page_id);
+            }
+        }
+    }
+}
+
+/// Safely registers a signature widget in `/Catalog /AcroForm /Fields` with `/SigFlags 3`,
+/// preserving all pre-existing form fields and prior digital signatures.
+fn append_acroform_sig_field(
+    doc: &mut Document,
+    widget_id: ObjectId,
+    dirty_ids: &mut BTreeSet<ObjectId>,
+) {
+    let Ok(cat_id) = doc.trailer.get(b"Root").and_then(|o| o.as_reference()) else {
+        return;
+    };
+    let existing_acro = doc
+        .get_dictionary(cat_id)
+        .ok()
+        .and_then(|c| c.get(b"AcroForm").ok())
+        .cloned();
+
+    let acro_id = match existing_acro {
+        Some(Object::Reference(aid)) => aid,
+        Some(Object::Dictionary(d)) => {
+            let aid = doc.add_object(Object::Dictionary(d));
+            if let Ok(cat) = doc.get_dictionary_mut(cat_id) {
+                cat.set("AcroForm", Object::Reference(aid));
+            }
+            dirty_ids.insert(cat_id);
+            aid
+        }
+        _ => {
+            let aid = doc.add_object(Object::Dictionary(Dictionary::new()));
+            if let Ok(cat) = doc.get_dictionary_mut(cat_id) {
+                cat.set("AcroForm", Object::Reference(aid));
+            }
+            dirty_ids.insert(cat_id);
+            aid
+        }
+    };
+
+    let existing_fields = doc
+        .get_dictionary(acro_id)
+        .ok()
+        .and_then(|a| a.get(b"Fields").ok())
+        .cloned();
+
+    match existing_fields {
+        Some(Object::Reference(fields_id)) => {
+            if let Ok(Object::Array(arr)) = doc.get_object_mut(fields_id) {
+                arr.push(Object::Reference(widget_id));
+                dirty_ids.insert(fields_id);
+            } else if let Ok(acro) = doc.get_dictionary_mut(acro_id) {
+                acro.set("Fields", Object::Array(vec![Object::Reference(widget_id)]));
+            }
+        }
+        Some(Object::Array(mut arr)) => {
+            arr.push(Object::Reference(widget_id));
+            if let Ok(acro) = doc.get_dictionary_mut(acro_id) {
+                acro.set("Fields", Object::Array(arr));
+            }
+        }
+        _ => {
+            if let Ok(acro) = doc.get_dictionary_mut(acro_id) {
+                acro.set("Fields", Object::Array(vec![Object::Reference(widget_id)]));
+            }
+        }
+    }
+
+    if let Ok(acro) = doc.get_dictionary_mut(acro_id) {
+        acro.set("SigFlags", 3i64);
+    }
+    dirty_ids.insert(acro_id);
+}
+
+/// Appends an ISO 32000-1 Incremental Update onto `orig_bytes`, leaving bytes `0..orig_bytes.len()`
+/// bit-for-bit untouched so all pre-existing cryptographic signatures stay 100% valid in Adobe Acrobat
+/// and ICP-Brasil ITI validators. Automatically emits either a classic `xref` table or a PDF 1.5+
+/// `/Type /XRef` stream matching the original file's cross-reference format.
+fn serialize_incremental_update(
+    orig_bytes: &[u8],
+    doc: &Document,
+    dirty_ids: &BTreeSet<ObjectId>,
+    old_startxref: usize,
+) -> PandoraResult<(Vec<u8>, usize)> {
+    let mut out = Vec::with_capacity(orig_bytes.len() + 40_960);
+    out.extend_from_slice(orig_bytes);
+    if !out.ends_with(b"\n") && !out.ends_with(b"\r") {
+        out.push(b'\n');
+    }
+    let inc_start = out.len();
+
+    let mut offsets: BTreeMap<u32, (usize, u16)> = BTreeMap::new();
+    for &id in dirty_ids {
+        let Some(obj) = doc.objects.get(&id) else {
+            continue;
+        };
+        let obj_offset = out.len();
+        offsets.insert(id.0, (obj_offset, id.1));
+        write!(&mut out, "{} {} obj\n", id.0, id.1)?;
+        write_pdf_object(&mut out, obj);
+        out.extend_from_slice(b"\nendobj\n");
+    }
+
+    let use_xref_stream = is_xref_stream_at(orig_bytes, old_startxref);
+    let max_existing = doc.max_id.max(
+        offsets.keys().copied().max().unwrap_or(0),
+    );
+
+    if !use_xref_stream {
+        // Classic PDF XRef table + trailer with /Prev
+        let xref_offset = out.len();
+        out.extend_from_slice(b"xref\n");
+
+        let keys: Vec<u32> = offsets.keys().copied().collect();
+        let mut idx = 0;
+        while idx < keys.len() {
+            let run_start = keys[idx];
+            let mut run_len = 1usize;
+            while idx + run_len < keys.len() && keys[idx + run_len] == run_start + run_len as u32 {
+                run_len += 1;
+            }
+            writeln!(&mut out, "{} {}", run_start, run_len)?;
+            for k in &keys[idx..idx + run_len] {
+                let (off, gen) = offsets[k];
+                write!(&mut out, "{:010} {:05} n \n", off, gen)?;
+            }
+            idx += run_len;
+        }
+
+        let mut trailer = Dictionary::new();
+        trailer.set("Size", (max_existing + 1) as i64);
+        if let Ok(root) = doc.trailer.get(b"Root") {
+            trailer.set("Root", root.clone());
+        }
+        if let Ok(info) = doc.trailer.get(b"Info") {
+            trailer.set("Info", info.clone());
+        }
+        if let Ok(id_arr) = doc.trailer.get(b"ID") {
+            trailer.set("ID", id_arr.clone());
+        }
+        trailer.set("Prev", old_startxref as i64);
+
+        out.extend_from_slice(b"trailer\n");
+        write_pdf_object(&mut out, &Object::Dictionary(trailer));
+        write!(&mut out, "\nstartxref\n{}\n%%EOF\n", xref_offset)?;
+    } else {
+        // PDF 1.5+ Cross-Reference Stream (`/Type /XRef`, uncompressed, /W [1 4 2])
+        let xref_obj_num = max_existing + 1;
+        let xref_offset = out.len();
+        offsets.insert(xref_obj_num, (xref_offset, 0));
+
+        let keys: Vec<u32> = offsets.keys().copied().collect();
+        let mut index_arr: Vec<Object> = Vec::new();
+        let mut stream_data: Vec<u8> = Vec::with_capacity(keys.len() * 7);
+
+        let mut idx = 0;
+        while idx < keys.len() {
+            let run_start = keys[idx];
+            let mut run_len = 1usize;
+            while idx + run_len < keys.len() && keys[idx + run_len] == run_start + run_len as u32 {
+                run_len += 1;
+            }
+            index_arr.push(Object::Integer(run_start as i64));
+            index_arr.push(Object::Integer(run_len as i64));
+            for k in &keys[idx..idx + run_len] {
+                let (off, gen) = offsets[k];
+                stream_data.push(1u8); // Type 1 = normal in-use object
+                stream_data.extend_from_slice(&(off as u32).to_be_bytes());
+                stream_data.extend_from_slice(&gen.to_be_bytes());
+            }
+            idx += run_len;
+        }
+
+        let mut xref_dict = Dictionary::new();
+        xref_dict.set("Type", Object::Name(b"XRef".to_vec()));
+        xref_dict.set("Size", (xref_obj_num + 1) as i64);
+        xref_dict.set(
+            "W",
+            Object::Array(vec![Object::Integer(1), Object::Integer(4), Object::Integer(2)]),
+        );
+        xref_dict.set("Index", Object::Array(index_arr));
+        xref_dict.set("Length", stream_data.len() as i64);
+        if let Ok(root) = doc.trailer.get(b"Root") {
+            xref_dict.set("Root", root.clone());
+        }
+        if let Ok(info) = doc.trailer.get(b"Info") {
+            xref_dict.set("Info", info.clone());
+        }
+        if let Ok(id_arr) = doc.trailer.get(b"ID") {
+            xref_dict.set("ID", id_arr.clone());
+        }
+        xref_dict.set("Prev", old_startxref as i64);
+
+        let xref_stream = Object::Stream(Stream::new(xref_dict, stream_data));
+        write!(&mut out, "{} 0 obj\n", xref_obj_num)?;
+        write_pdf_object(&mut out, &xref_stream);
+        write!(&mut out, "\nendobj\nstartxref\n{}\n%%EOF\n", xref_offset)?;
+    }
+
+    Ok((out, inc_start))
+}
+
+/// Embeds a genuine ISO 32000-1 cryptographic `/Type /Sig` (`/SubFilter /adbe.pkcs7.detached`,
+/// SHA-256 + PAdES-B-B `SigningCertificateV2` + `signingTime` + full ICP-Brasil certificate chain)
+/// into `out_path`, with clickable `/AP /N` visual appearance and full Incremental Update support
+/// for multi-signature documents.
+#[allow(clippy::too_many_arguments)]
 fn embed_pdf_pkcs7_signature(
     doc: &mut Document,
+    orig_bytes_for_incremental: Option<&[u8]>,
+    overlays: &[PdfVisualOverlay],
     cert_info: &CertificateInfo,
     cert_source: SigningCertSource<'_>,
     reason: Option<&str>,
     location: Option<&str>,
-    primary_page: u32,
     out_path: &Path,
     runtime: &RuntimePaths,
-) -> PandoraResult<()> {
-    const CONTENTS_HEX_LEN: usize = 16384; // 8192 bytes capacity for full ICP-Brasil certificate chain
-    const BYTERANGE_PLACEHOLDER: &str = "0000000000 0000000000 0000000000 0000000000";
-    // Distinct sentinel bytes inside /Contents (hex 'AD' * 8192) so locating the placeholder is unambiguous
+) -> PandoraResult<bool> {
+    // 16,384 bytes DER capacity (32,768 hex chars) — accommodates full RSA-4096 ICP-Brasil chains (Soluti / SERPRO / etc.)
+    const CONTENTS_HEX_LEN: usize = 32768;
     let sentinel_bytes = vec![0xADu8; CONTENTS_HEX_LEN / 2];
+
+    let prev_max_id = doc.max_id;
+    let mut dirty_ids: BTreeSet<ObjectId> = BTreeSet::new();
+    let mut image_cache: HashMap<[u8; 32], ObjectId> = HashMap::new();
+
+    let pages = doc.get_pages();
+    let primary_overlay = overlays.first();
+    let primary_page = primary_overlay.map(|o| o.page_number).unwrap_or(1);
+    let target_page_id = pages
+        .get(&primary_page)
+        .or_else(|| pages.values().next())
+        .copied();
+
+    // Determine whether we can use true Incremental Update (required whenever preserving prior signatures)
+    let incremental_ctx = orig_bytes_for_incremental
+        .and_then(|bytes| find_last_startxref(bytes).map(|sx| (bytes, sx)));
+
+    // Apply any EXTRA overlays (pages 2..N) without modifying /Contents when preserving prior signatures
+    if overlays.len() > 1 {
+        if incremental_ctx.is_some() {
+            for ov in &overlays[1..] {
+                let Some(&pid) = pages.get(&ov.page_number) else {
+                    continue;
+                };
+                if let Some(ref b64) = ov.image_base64 {
+                    let (x1, y1, x2, y2) = overlay_pdf_rect(doc, pid, ov);
+                    let img_id = embed_base64_png_xobject(doc, b64, &mut image_cache)?;
+                    let ap_id = build_png_appearance_form(doc, img_id, x2 - x1, y2 - y1);
+                    let stamp_id = doc.add_object(dictionary! {
+                        "Type" => "Annot",
+                        "Subtype" => "Stamp",
+                        "Rect" => Object::Array(vec![x1.into(), y1.into(), x2.into(), y2.into()]),
+                        "F" => 4i64,
+                        "P" => Object::Reference(pid),
+                        "AP" => dictionary! { "N" => Object::Reference(ap_id) },
+                        "Contents" => Object::string_literal(encode_pdf_winansi(&cert_info.subject_cn)),
+                    });
+                    append_page_annotation(doc, pid, stamp_id, &mut dirty_ids);
+                }
+            }
+        } else {
+            apply_visual_overlays_to_doc(doc, &overlays[1..])?;
+        }
+    }
 
     let now_pdf = chrono::Utc::now().format("D:%Y%m%d%H%M%SZ").to_string();
     let mut sig_dict = dictionary! {
@@ -4614,7 +5438,12 @@ fn embed_pdf_pkcs7_signature(
         "SubFilter" => "adbe.pkcs7.detached",
         "Name" => Object::string_literal(encode_pdf_winansi(&cert_info.subject_cn)),
         "M" => Object::string_literal(now_pdf),
-        "ByteRange" => Object::Name(b"PANDORA_BR_PLACEHOLDER".to_vec()),
+        "ByteRange" => Object::Array(vec![
+            Object::Integer(1_000_000_001),
+            Object::Integer(1_000_000_002),
+            Object::Integer(1_000_000_003),
+            Object::Integer(1_000_000_004),
+        ]),
         "Contents" => Object::String(sentinel_bytes, StringFormat::Hexadecimal),
     };
     if let Some(r) = reason.filter(|s| !s.trim().is_empty()) {
@@ -4625,119 +5454,76 @@ fn embed_pdf_pkcs7_signature(
     }
     let sig_id = doc.add_object(Object::Dictionary(sig_dict));
 
-    let pages = doc.get_pages();
-    let target_page_id = pages
-        .get(&primary_page)
-        .or_else(|| pages.values().next())
-        .copied();
-
+    let unique_suffix = &uuid::Uuid::new_v4().simple().to_string()[..8];
     let mut widget_dict = dictionary! {
         "Type" => "Annot",
         "Subtype" => "Widget",
         "FT" => "Sig",
-        "T" => Object::string_literal(format!("PandoraSig_{}", chrono::Utc::now().timestamp())),
+        "T" => Object::string_literal(format!("PandoraSig_{}_{}", chrono::Utc::now().timestamp_millis(), unique_suffix)),
         "F" => 132i64,
         "Rect" => Object::Array(vec![0.into(), 0.into(), 0.into(), 0.into()]),
         "V" => Object::Reference(sig_id),
     };
     if let Some(pid) = target_page_id {
         widget_dict.set("P", Object::Reference(pid));
+        // Embed primary visual signature directly as the clickable /AP /N Appearance Stream of the Sig Widget!
+        if let Some(ov) = primary_overlay {
+            if let Some(ref b64) = ov.image_base64 {
+                let (x1, y1, x2, y2) = overlay_pdf_rect(doc, pid, ov);
+                let img_id = embed_base64_png_xobject(doc, b64, &mut image_cache)?;
+                let ap_id = build_png_appearance_form(doc, img_id, x2 - x1, y2 - y1);
+                widget_dict.set(
+                    "Rect",
+                    Object::Array(vec![x1.into(), y1.into(), x2.into(), y2.into()]),
+                );
+                widget_dict.set(
+                    "AP",
+                    Object::Dictionary(dictionary! { "N" => Object::Reference(ap_id) }),
+                );
+            }
+        }
     }
     let widget_id = doc.add_object(Object::Dictionary(widget_dict));
 
-    // Attach signature widget to target page /Annots
     if let Some(pid) = target_page_id {
-        if let Ok(pdict) = doc.get_dictionary_mut(pid) {
-            let mut annots = pdict
-                .get(b"Annots")
-                .ok()
-                .and_then(|o| o.as_array().ok())
-                .cloned()
-                .unwrap_or_default();
-            annots.push(Object::Reference(widget_id));
-            pdict.set("Annots", Object::Array(annots));
+        append_page_annotation(doc, pid, widget_id, &mut dirty_ids);
+    }
+    append_acroform_sig_field(doc, widget_id, &mut dirty_ids);
+
+    // Every newly allocated object (id.0 > prev_max_id) belongs in the incremental update
+    for &id in doc.objects.keys() {
+        if id.0 > prev_max_id {
+            dirty_ids.insert(id);
         }
     }
 
-    // Register in /Catalog /AcroForm with /SigFlags 3
-    if let Ok(cat_id) = doc.trailer.get(b"Root").and_then(|o| o.as_reference()) {
-        let existing_acro = doc
-            .get_dictionary(cat_id)
-            .ok()
-            .and_then(|c| c.get(b"AcroForm").ok())
-            .cloned();
-        let acro_id = match existing_acro {
-            Some(Object::Reference(aid)) => aid,
-            Some(Object::Dictionary(d)) => {
-                let aid = doc.add_object(Object::Dictionary(d));
-                if let Ok(cat) = doc.get_dictionary_mut(cat_id) {
-                    cat.set("AcroForm", Object::Reference(aid));
-                }
-                aid
-            }
-            _ => {
-                let aid = doc.add_object(Object::Dictionary(Dictionary::new()));
-                if let Ok(cat) = doc.get_dictionary_mut(cat_id) {
-                    cat.set("AcroForm", Object::Reference(aid));
-                }
-                aid
-            }
-        };
-        if let Ok(acro) = doc.get_dictionary_mut(acro_id) {
-            let mut fields = acro
-                .get(b"Fields")
-                .ok()
-                .and_then(|o| o.as_array().ok())
-                .cloned()
-                .unwrap_or_default();
-            fields.push(Object::Reference(widget_id));
-            acro.set("Fields", Object::Array(fields));
-            acro.set("SigFlags", 3i64);
-        }
-    }
+    let (mut raw_pdf, search_from, used_incremental) = if let Some((orig, old_sx)) = incremental_ctx {
+        let (buf, inc_start) = serialize_incremental_update(orig, doc, &dirty_ids, old_sx)?;
+        (buf, inc_start, true)
+    } else {
+        let mut buf = Vec::new();
+        doc.save_to(&mut buf)
+            .map_err(|e| PandoraError::Pdf(e.to_string()))?;
+        (buf, 0usize, false)
+    };
 
-    // Serialize PDF into memory buffer
-    let mut raw_pdf = Vec::new();
-    doc.save_to(&mut raw_pdf)
-        .map_err(|e| PandoraError::Pdf(e.to_string()))?;
-
-    // Replace `/PANDORA_BR_PLACEHOLDER` with fixed-width `[0000000000 0000000000 0000000000 0000000000]`
-    // BEFORE locating offsets (keeping length exact if we patch in place via re-calculating xref!).
-    // Even cleaner: since `/PANDORA_BR_PLACEHOLDER` is shorter than `[0000000000 ...]`,
-    // instead store a 45-byte string directly in the ByteRange Name? NO — use a 4-integer Array of big numbers
-    // `[1000000001 1000000002 1000000003 1000000004]` which serializes to the EXACT fixed width of 45 bytes!!
-    let _ = BYTERANGE_PLACEHOLDER;
-    // Wait: let's re-set ByteRange to fixed 10-digit integers so lopdf computes exact XRef offsets automatically!
-    if let Ok(sd) = doc.get_dictionary_mut(sig_id) {
-        sd.set(
-            "ByteRange",
-            Object::Array(vec![
-                Object::Integer(1_000_000_001),
-                Object::Integer(1_000_000_002),
-                Object::Integer(1_000_000_003),
-                Object::Integer(1_000_000_004),
-            ]),
-        );
-    }
-    raw_pdf.clear();
-    doc.save_to(&mut raw_pdf)
-        .map_err(|e| PandoraError::Pdf(e.to_string()))?;
-
-    // Locate the exact `<ADAD...ADAD>` `/Contents` hex token
+    // Locate the exact `<ADAD...ADAD>` `/Contents` hex token inside the newly written revision
     let sentinel_hex = format!("<{}>", "AD".repeat(CONTENTS_HEX_LEN / 2));
     let sentinel_bytes_ascii = sentinel_hex.as_bytes();
-    let contents_pos = raw_pdf
+    let contents_rel = raw_pdf[search_from..]
         .windows(sentinel_bytes_ascii.len())
-        .position(|w| w == sentinel_bytes_ascii)
+        .rposition(|w| w == sentinel_bytes_ascii)
         .ok_or_else(|| PandoraError::Pdf("Falha ao localizar espaço /Contents da assinatura.".into()))?;
+    let contents_pos = search_from + contents_rel;
     let contents_end = contents_pos + sentinel_bytes_ascii.len();
 
     // Locate the exact `[1000000001 1000000002 1000000003 1000000004]` ByteRange placeholder
     let br_needle = b"[1000000001 1000000002 1000000003 1000000004]";
-    let br_pos = raw_pdf
+    let br_rel = raw_pdf[search_from..]
         .windows(br_needle.len())
-        .position(|w| w == br_needle)
+        .rposition(|w| w == br_needle)
         .ok_or_else(|| PandoraError::Pdf("Falha ao localizar /ByteRange da assinatura.".into()))?;
+    let br_pos = search_from + br_rel;
 
     let pre_len = contents_pos;
     let post_offset = contents_end;
@@ -4792,12 +5578,14 @@ fn embed_pdf_pkcs7_signature(
         fs::create_dir_all(p)?;
     }
     fs::write(out_path, &raw_pdf)?;
-    Ok(())
+    Ok(used_incremental)
 }
 
 /// Dedicated PDF Signer command: applies drawn/seal visual signatures across the user's chosen
-/// page scopes and optionally embeds a cryptographic PKCS#7 digital signature from either an imported
-/// `.pfx`/`.p12` file OR an active certificate installed on the local Windows machine (`Cert:\CurrentUser\My`).
+/// page scopes and optionally embeds a cryptographic PKCS#7 / PAdES-B-B digital signature from either
+/// an imported `.pfx`/`.p12` file OR an active certificate installed in Windows (`CurrentUser\My` /
+/// `LocalMachine\My` — Soluti, SERPRO, Certisign, Valid, Serasa, Safeweb, Bird ID, SERPROID, tokens A3).
+#[allow(clippy::too_many_arguments)]
 pub fn sign_pdf_document(
     input_path: &Path,
     overlays: &[PdfVisualOverlay],
@@ -4817,12 +5605,10 @@ pub fn sign_pdf_document(
         ));
     }
     let started = Instant::now();
-    let input_bytes = fs::metadata(input_path)?.len();
+    let orig_bytes = fs::read(input_path)?;
+    let input_bytes = orig_bytes.len() as u64;
     let mut doc = load_pdf_tolerant(input_path)?;
-
-    if !overlays.is_empty() {
-        apply_visual_overlays_to_doc(&mut doc, overlays)?;
-    }
+    let had_prior_signatures = has_existing_digital_signature(&doc);
 
     let out_path = output_path
         .map(ensure_pdf_ext)
@@ -4832,7 +5618,11 @@ pub fn sign_pdf_document(
     }
 
     let mut notes = Vec::new();
-    let primary_page = overlays.first().map(|o| o.page_number).unwrap_or(1);
+    let orig_for_incremental = if had_prior_signatures {
+        Some(orig_bytes.as_slice())
+    } else {
+        None
+    };
 
     if let Some(thumb) = cert_thumbprint.map(str::trim).filter(|s| !s.is_empty()) {
         let machine_certs = list_windows_personal_certificates()?;
@@ -4844,25 +5634,31 @@ pub fn sign_pdf_document(
                     "Certificado selecionado não encontrado no repositório do Windows.".into(),
                 )
             })?;
-        embed_pdf_pkcs7_signature(
+        let used_inc = embed_pdf_pkcs7_signature(
             &mut doc,
+            orig_for_incremental,
+            overlays,
             &cert_info,
             SigningCertSource::WindowsStore { thumbprint: thumb },
             reason,
             location,
-            primary_page,
             &out_path,
             runtime,
         )?;
         notes.push(format!(
-            "Assinatura digital PKCS#7 incorporada via Windows ({} • Emissor: {}).",
+            "Assinatura digital PAdES/PKCS#7 (SHA-256) incorporada via Windows ({} • Emissor: {}).",
             cert_info.subject_cn, cert_info.issuer_cn
         ));
+        if used_inc {
+            notes.push("Co-assinatura aplicada via Incremental Update (assinaturas anteriores preservadas).".into());
+        }
     } else if let Some(cp) = cert_path {
         let pwd = cert_password.unwrap_or("");
         let cert_info = inspect_pfx_certificate(cp, pwd)?;
-        embed_pdf_pkcs7_signature(
+        let used_inc = embed_pdf_pkcs7_signature(
             &mut doc,
+            orig_for_incremental,
+            overlays,
             &cert_info,
             SigningCertSource::PfxFile {
                 path: cp,
@@ -4870,15 +5666,20 @@ pub fn sign_pdf_document(
             },
             reason,
             location,
-            primary_page,
             &out_path,
             runtime,
         )?;
         notes.push(format!(
-            "Assinatura digital PKCS#7 incorporada ({} • Emissor: {}).",
+            "Assinatura digital PAdES/PKCS#7 (SHA-256) incorporada ({} • Emissor: {}).",
             cert_info.subject_cn, cert_info.issuer_cn
         ));
+        if used_inc {
+            notes.push("Co-assinatura aplicada via Incremental Update (assinaturas anteriores preservadas).".into());
+        }
     } else {
+        if !overlays.is_empty() {
+            apply_visual_overlays_to_doc(&mut doc, overlays)?;
+        }
         doc.save(&out_path)
             .map_err(|e| PandoraError::Pdf(e.to_string()))?;
     }
@@ -4889,7 +5690,11 @@ pub fn sign_pdf_document(
 
     let output_bytes = fs::metadata(&out_path)?.len();
     let title = if has_cert {
-        "PDF assinado digitalmente (PKCS#7)"
+        if had_prior_signatures {
+            "PDF co-assinado digitalmente (PAdES / PKCS#7)"
+        } else {
+            "PDF assinado digitalmente (PAdES / PKCS#7)"
+        }
     } else {
         "PDF assinado"
     };
@@ -5265,4 +6070,226 @@ pub fn optimize_pdf_in_place_if_smaller(
     }
     fs::copy(src, dst)?;
     Ok(false)
+}
+
+#[cfg(test)]
+mod pades_multisign_tests {
+    use super::*;
+
+    fn create_minimal_pdf(path: &Path) {
+        let mut doc = Document::with_version("1.5");
+        let pages_id = doc.new_object_id();
+        let content_id = doc.add_object(Stream::new(dictionary! {}, b"BT /F1 12 Tf 72 720 Td (Prefeitura Teste) Tj ET".to_vec()));
+        let font_id = doc.add_object(dictionary! {
+            "Type" => "Font",
+            "Subtype" => "Type1",
+            "BaseFont" => "Helvetica",
+        });
+        let page_id = doc.add_object(dictionary! {
+            "Type" => "Page",
+            "Parent" => pages_id,
+            "MediaBox" => vec![0.into(), 0.into(), 595.into(), 842.into()],
+            "Contents" => content_id,
+            "Resources" => dictionary! { "Font" => dictionary! { "F1" => font_id } },
+        });
+        doc.objects.insert(
+            pages_id,
+            Object::Dictionary(dictionary! {
+                "Type" => "Pages",
+                "Kids" => vec![page_id.into()],
+                "Count" => 1i64,
+            }),
+        );
+        let catalog_id = doc.add_object(dictionary! {
+            "Type" => "Catalog",
+            "Pages" => pages_id,
+        });
+        doc.trailer.set("Root", catalog_id);
+        doc.save(path).expect("failed to write minimal pdf");
+    }
+
+    #[test]
+    fn test_pades_multisign_incremental_update() {
+        let base = std::env::temp_dir().join(format!("pandora_pades_test_{}", uuid::Uuid::new_v4().simple()));
+        fs::create_dir_all(&base).unwrap();
+        let rt = RuntimePaths {
+            exe_path: base.join("pandora.exe"),
+            base_dir: base.clone(),
+            data_dir: base.join("data"),
+            engines_dir: base.join("engines"),
+            modules_dir: base.join("modules"),
+            temp_dir: base.join("temp"),
+            mode: crate::domain::models::RuntimeMode::PortableFolder,
+            is_removable_drive: false,
+            drive_letter: Some("C:".into()),
+        };
+        fs::create_dir_all(&rt.temp_dir).unwrap();
+
+        let pfx1 = base.join("s1.pfx");
+        let pfx2 = base.join("s2.pfx");
+        let gen_ps = r#"
+$ErrorActionPreference = 'Stop'
+$ca = New-SelfSignedCertificate -Type Custom -Subject 'CN=AC Teste Unitario' -KeyUsage CertSign,CRLSign,DigitalSignature -KeyAlgorithm RSA -KeyLength 2048 -HashAlgorithm SHA256 -KeyExportPolicy Exportable -CertStoreLocation 'Cert:\CurrentUser\My' -TextExtension @('2.5.29.19={critical}{text}ca=true&pathlength=1')
+$c1 = New-SelfSignedCertificate -Type Custom -Subject 'CN=SECRETARIO TESTE:111' -Signer $ca -KeyUsage DigitalSignature,NonRepudiation -KeyAlgorithm RSA -KeyLength 2048 -HashAlgorithm SHA256 -KeyExportPolicy Exportable -CertStoreLocation 'Cert:\CurrentUser\My'
+$c2 = New-SelfSignedCertificate -Type Custom -Subject 'CN=PREFEITO TESTE:222' -Signer $ca -KeyUsage DigitalSignature,NonRepudiation -KeyAlgorithm RSA -KeyLength 2048 -HashAlgorithm SHA256 -KeyExportPolicy Exportable -CertStoreLocation 'Cert:\CurrentUser\My'
+$pwd = ConvertTo-SecureString '123456' -Force -AsPlainText
+Export-PfxCertificate -Cert $c1 -FilePath $env:P1 -Password $pwd -ChainOption BuildChain | Out-Null
+Export-PfxCertificate -Cert $c2 -FilePath $env:P2 -Password $pwd -ChainOption BuildChain | Out-Null
+Remove-Item "Cert:\CurrentUser\My\$($c1.Thumbprint)" -Force
+Remove-Item "Cert:\CurrentUser\My\$($c2.Thumbprint)" -Force
+Remove-Item "Cert:\CurrentUser\My\$($ca.Thumbprint)" -Force
+"#;
+        let st = hidden_command("powershell")
+            .env("P1", pfx1.to_string_lossy().to_string())
+            .env("P2", pfx2.to_string_lossy().to_string())
+            .args(["-NoProfile", "-NonInteractive", "-Command", gen_ps])
+            .status()
+            .expect("powershell cert gen");
+        assert!(st.success(), "failed to generate test certs");
+
+        let pdf_orig = base.join("oficio.pdf");
+        let pdf_signed1 = base.join("oficio_s1.pdf");
+        let pdf_signed2 = base.join("oficio_s2.pdf");
+        create_minimal_pdf(&pdf_orig);
+
+        // Generate a genuine 8x4 RGBA transparent PNG in memory
+        let mut img_buf = image::RgbaImage::from_pixel(8, 4, image::Rgba([20, 60, 140, 220]));
+        img_buf.put_pixel(0, 0, image::Rgba([0, 0, 0, 0]));
+        let mut png_raw = std::io::Cursor::new(Vec::new());
+        image::DynamicImage::ImageRgba8(img_buf)
+            .write_to(&mut png_raw, image::ImageFormat::Png)
+            .unwrap();
+        let tiny_png_b64 = format!(
+            "data:image/png;base64,{}",
+            base64::engine::general_purpose::STANDARD.encode(png_raw.into_inner())
+        );
+
+        let ov1 = vec![PdfVisualOverlay {
+            page_number: 1,
+            kind: "signature_png".into(),
+            x_norm: 0.1,
+            y_norm: 0.75,
+            w_norm: 0.3,
+            h_norm: 0.1,
+            text: None,
+            font_size: None,
+            image_base64: Some(tiny_png_b64.clone()),
+            color_hex: None,
+            opacity: None,
+            bold: None,
+            border_width: None,
+        }];
+        sign_pdf_document(
+            &pdf_orig,
+            &ov1,
+            Some(&pfx1),
+            Some("123456"),
+            None,
+            Some("Aprovação Secretaria"),
+            Some("Prefeitura Teste"),
+            Some(&pdf_signed1),
+            &rt,
+        )
+        .expect("sign 1 failed");
+
+        let ov2 = vec![PdfVisualOverlay {
+            page_number: 1,
+            kind: "signature_png".into(),
+            x_norm: 0.55,
+            y_norm: 0.75,
+            w_norm: 0.3,
+            h_norm: 0.1,
+            text: None,
+            font_size: None,
+            image_base64: Some(tiny_png_b64),
+            color_hex: None,
+            opacity: None,
+            bold: None,
+            border_width: None,
+        }];
+        let job2 = sign_pdf_document(
+            &pdf_signed1,
+            &ov2,
+            Some(&pfx2),
+            Some("123456"),
+            None,
+            Some("Homologação Gabinete"),
+            Some("Prefeitura Teste"),
+            Some(&pdf_signed2),
+            &rt,
+        )
+        .expect("sign 2 (incremental co-sign) failed");
+        assert!(
+            job2.notes.iter().any(|n| n.contains("Incremental Update")),
+            "expected incremental update note: {:?}",
+            job2.notes
+        );
+
+        // Verify raw bytes 0..pdf_signed1.len() are bit-for-bit preserved inside pdf_signed2!
+        let bytes1 = fs::read(&pdf_signed1).unwrap();
+        let bytes2 = fs::read(&pdf_signed2).unwrap();
+        assert!(bytes2.len() > bytes1.len());
+        assert_eq!(&bytes2[..bytes1.len()], &bytes1[..], "prior signature bytes were modified!");
+
+        // Verify BOTH signatures mathematically with Windows SignedCms.CheckSignature($true)
+        let loaded = Document::load(&pdf_signed2).expect("lopdf reload co-signed pdf");
+        let sig_dicts: Vec<&Dictionary> = loaded
+            .objects
+            .values()
+            .filter_map(|o| o.as_dict().ok())
+            .filter(|d| d.get(b"Type").ok().and_then(|v| v.as_name().ok()) == Some(b"Sig"))
+            .collect();
+        assert_eq!(sig_dicts.len(), 2, "expected 2 /Type /Sig dicts in co-signed PDF");
+
+        for (idx, sd) in sig_dicts.iter().enumerate() {
+            let br = sd.get(b"ByteRange").unwrap().as_array().unwrap();
+            let o1 = br[0].as_i64().unwrap() as usize;
+            let l1 = br[1].as_i64().unwrap() as usize;
+            let o2 = br[2].as_i64().unwrap() as usize;
+            let l2 = br[3].as_i64().unwrap() as usize;
+            let der = sd.get(b"Contents").unwrap().as_str().unwrap();
+
+            let mut signed_data = Vec::with_capacity(l1 + l2);
+            signed_data.extend_from_slice(&bytes2[o1..o1 + l1]);
+            signed_data.extend_from_slice(&bytes2[o2..o2 + l2]);
+
+            let data_f = base.join(format!("verify_data_{}.bin", idx));
+            let der_f = base.join(format!("verify_sig_{}.der", idx));
+            fs::write(&data_f, &signed_data).unwrap();
+            fs::write(&der_f, der).unwrap();
+
+            let verify_ps = r#"
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.Security
+$data = [System.IO.File]::ReadAllBytes($env:VD)
+$der  = [System.IO.File]::ReadAllBytes($env:VS)
+$ci = New-Object System.Security.Cryptography.Pkcs.ContentInfo(,$data)
+$cms = New-Object System.Security.Cryptography.Pkcs.SignedCms($ci, $true)
+$cms.Decode($der)
+$cms.CheckSignature($true)
+$si = $cms.SignerInfos[0]
+if ($si.DigestAlgorithm.Value -ne '2.16.840.1.101.3.4.2.1') { throw "Wrong digest: $($si.DigestAlgorithm.Value)" }
+if ($cms.Certificates.Count -lt 2) { throw "Missing chain certs: $($cms.Certificates.Count)" }
+$hasScv2 = ($si.SignedAttributes | Where-Object { $_.Oid.Value -eq '1.2.840.113549.1.9.16.2.47' }).Count -gt 0
+$hasTime = ($si.SignedAttributes | Where-Object { $_.Oid.Value -eq '1.2.840.113549.1.9.5' }).Count -gt 0
+if (-not $hasScv2) { throw "Missing PAdES SigningCertificateV2 attribute" }
+if (-not $hasTime) { throw "Missing signingTime attribute" }
+Write-Output "SIG_OK=$($si.Certificate.Subject)|CERTS=$($cms.Certificates.Count)"
+"#;
+            let out = hidden_command("powershell")
+                .env("VD", data_f.to_string_lossy().to_string())
+                .env("VS", der_f.to_string_lossy().to_string())
+                .args(["-NoProfile", "-NonInteractive", "-Command", verify_ps])
+                .output()
+                .expect("verify ps");
+            assert!(
+                out.status.success(),
+                "Signature #{} verification failed: {}",
+                idx + 1,
+                String::from_utf8_lossy(&out.stderr)
+            );
+        }
+
+        let _ = fs::remove_dir_all(&base);
+    }
 }

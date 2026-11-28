@@ -440,7 +440,7 @@ mod tests {
 
         let rot_copy = dir.join("rot_src.pdf");
         fs::copy(p2, &rot_copy).unwrap();
-        let rot_job = crate::engines::pdf_engine::rotate_pdfs(&[rot_copy.to_string_lossy().to_string()], 90, Some("1-2")).expect("rotate");
+        let rot_job = crate::engines::pdf_engine::rotate_pdfs(&[rot_copy.to_string_lossy().to_string()], 90, Some("1-2"), None).expect("rotate");
         let rot_info = inspect_pdf(std::path::Path::new(&rot_job.output_files[0])).unwrap();
         assert_eq!(rot_info.pages[0].rotation, 90);
 
