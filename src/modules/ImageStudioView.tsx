@@ -181,9 +181,8 @@ export const ImageStudioView: React.FC<ImageStudioViewProps> = ({
         filters={[
           { name: "Imagens", extensions: ["png", "jpg", "jpeg", "webp", "bmp", "tiff", "tif", "gif", "ico", "tga"] },
         ]}
-      />
-
-      <div className="surface-card rounded-xl p-4 grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+      >
+        <div className="surface-card rounded-xl p-4 grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
         <div>
           <label className="text-[11px] text-muted block mb-1">Formato</label>
           <select
@@ -324,6 +323,7 @@ export const ImageStudioView: React.FC<ImageStudioViewProps> = ({
           </button>
         </div>
       </div>
+      </DropZoneCard>
     </div>
   );
 };

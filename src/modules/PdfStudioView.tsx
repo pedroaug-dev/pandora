@@ -791,15 +791,13 @@ export const PdfStudioView: React.FC<PdfStudioViewProps> = ({
 
       {/* ==================== 3. REMOVER / EXTRAIR PÁGINAS ==================== */}
       {(tool === "remove_pages" || tool === "extract_pages") && (
-        <div className="space-y-4">
-          <DropZoneCard
-            title={tool === "remove_pages" ? "PDF para remover páginas" : "PDF para extrair páginas"}
-            files={pageOpFile}
-            onChange={setPageOpFile}
-            multiple={false}
-            filters={[{ name: "PDF", extensions: ["pdf"] }]}
-          />
-
+        <DropZoneCard
+          title={tool === "remove_pages" ? "PDF para remover páginas" : "PDF para extrair páginas"}
+          files={pageOpFile}
+          onChange={setPageOpFile}
+          multiple={false}
+          filters={[{ name: "PDF", extensions: ["pdf"] }]}
+        >
           {pageOpInfo && (
             <div className="px-4 py-2.5 rounded-lg pill-accent text-xs flex flex-wrap gap-4 tabular-nums">
               <span><strong>{pageOpInfo.page_count}</strong> páginas no total</span>
@@ -864,7 +862,7 @@ export const PdfStudioView: React.FC<PdfStudioViewProps> = ({
               </button>
             </div>
           </div>
-        </div>
+        </DropZoneCard>
       )}
 
       {/* ==================== 4. ORGANIZAR PDF (VISUAL) ==================== */}
@@ -1010,15 +1008,13 @@ export const PdfStudioView: React.FC<PdfStudioViewProps> = ({
 
       {/* ==================== 5. COMPRIMIR PDF / PDF-A ==================== */}
       {(tool === "compress" || tool === "pdf_to_pdfa") && (
-        <div className="space-y-4">
-          <DropZoneCard
-            title={tool === "compress" ? "Selecionar PDF para comprimir" : "Selecionar PDF para PDF/A-2b"}
-            files={compFiles}
-            onChange={setCompFiles}
-            multiple={false}
-            filters={[{ name: "PDF", extensions: ["pdf"] }]}
-          />
-
+        <DropZoneCard
+          title={tool === "compress" ? "Selecionar PDF para comprimir" : "Selecionar PDF para PDF/A-2b"}
+          files={compFiles}
+          onChange={setCompFiles}
+          multiple={false}
+          filters={[{ name: "PDF", extensions: ["pdf"] }]}
+        >
           <div className="surface-card rounded-xl p-4 space-y-4">
             {tool === "compress" && (
               <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
@@ -1093,20 +1089,19 @@ export const PdfStudioView: React.FC<PdfStudioViewProps> = ({
               </button>
             </div>
           </div>
-        </div>
+        </DropZoneCard>
       )}
 
       {/* ==================== 6. REPARAR PDF ==================== */}
       {tool === "repair" && (
-        <div className="space-y-4">
-          <DropZoneCard
-            title="Selecionar PDF danificado ou corrompido"
-            subtitle="Remove bytes inválidos do cabeçalho e reconstrói tabela XRef e páginas"
-            files={repairFile}
-            onChange={setRepairFile}
-            multiple={false}
-            filters={[{ name: "PDF", extensions: ["pdf"] }]}
-          />
+        <DropZoneCard
+          title="Selecionar PDF danificado ou corrompido"
+          subtitle="Remove bytes inválidos do cabeçalho e reconstrói tabela XRef e páginas"
+          files={repairFile}
+          onChange={setRepairFile}
+          multiple={false}
+          filters={[{ name: "PDF", extensions: ["pdf"] }]}
+        >
           <div className="flex justify-end">
             <button
               type="button"
@@ -1118,24 +1113,22 @@ export const PdfStudioView: React.FC<PdfStudioViewProps> = ({
               Reparar PDF
             </button>
           </div>
-        </div>
+        </DropZoneCard>
       )}
 
       {/* ==================== 7. OCR PDF (PESQUISÁVEL OFFLINE) ==================== */}
       {tool === "ocr_pdf" && (
-        <div className="space-y-4">
-          <DropZoneCard
-            title="PDF escaneado para reconhecimento de texto (OCR)"
-            subtitle="Incorpora camada pesquisável offline usando o motor OCR nativo do Windows"
-            files={ocrFile}
-            onChange={(f) => {
-              setOcrFile(f);
-              setOcrText("");
-            }}
-            multiple={false}
-            filters={[{ name: "PDF", extensions: ["pdf"] }]}
-          />
-
+        <DropZoneCard
+          title="PDF escaneado para reconhecimento de texto (OCR)"
+          subtitle="Incorpora camada pesquisável offline usando o motor OCR nativo do Windows"
+          files={ocrFile}
+          onChange={(f) => {
+            setOcrFile(f);
+            setOcrText("");
+          }}
+          multiple={false}
+          filters={[{ name: "PDF", extensions: ["pdf"] }]}
+        >
           <div className="surface-card rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2 text-xs">
               <span className="text-sub">Idioma OCR:</span>
@@ -1227,22 +1220,20 @@ export const PdfStudioView: React.FC<PdfStudioViewProps> = ({
               />
             </div>
           )}
-        </div>
+        </DropZoneCard>
       )}
 
       {/* ==================== 8. JPG / DIGITALIZAR PARA PDF ==================== */}
       {(tool === "jpg_to_pdf" || tool === "scan_pdf") && (
-        <div className="space-y-4">
-          <DropZoneCard
-            title={tool === "scan_pdf" ? "Fotos do documento para digitalizar" : "Imagens para converter em PDF"}
-            subtitle="Ordene as páginas com as setas"
-            files={imgToPdfFiles}
-            onChange={setImgToPdfFiles}
-            multiple
-            reorderable
-            filters={[{ name: "Imagens", extensions: ["jpg", "jpeg", "png", "webp", "bmp", "tiff"] }]}
-          />
-
+        <DropZoneCard
+          title={tool === "scan_pdf" ? "Fotos do documento para digitalizar" : "Imagens para converter em PDF"}
+          subtitle="Ordene as páginas com as setas"
+          files={imgToPdfFiles}
+          onChange={setImgToPdfFiles}
+          multiple
+          reorderable
+          filters={[{ name: "Imagens", extensions: ["jpg", "jpeg", "png", "webp", "bmp", "tiff"] }]}
+        >
           <div className="surface-card rounded-xl p-4 space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
               <div>
@@ -1319,31 +1310,30 @@ export const PdfStudioView: React.FC<PdfStudioViewProps> = ({
               </button>
             </div>
           </div>
-        </div>
+        </DropZoneCard>
       )}
 
       {/* ==================== 9. WORD / PPTX / EXCEL PARA PDF ==================== */}
       {(tool === "word_to_pdf" || tool === "pptx_to_pdf" || tool === "excel_to_pdf") && (
-        <div className="space-y-4">
-          <DropZoneCard
-            title={
-              tool === "word_to_pdf"
-                ? "Selecionar documento Word"
-                : tool === "pptx_to_pdf"
-                ? "Selecionar apresentação PowerPoint"
-                : "Selecionar planilha Excel"
-            }
-            files={officeFiles}
-            onChange={setOfficeFiles}
-            multiple={false}
-            filters={[
-              tool === "word_to_pdf"
-                ? { name: "Word", extensions: ["doc", "docx", "rtf", "odt"] }
-                : tool === "pptx_to_pdf"
-                ? { name: "PowerPoint", extensions: ["ppt", "pptx"] }
-                : { name: "Excel", extensions: ["xls", "xlsx", "xlsm"] },
-            ]}
-          />
+        <DropZoneCard
+          title={
+            tool === "word_to_pdf"
+              ? "Selecionar documento Word"
+              : tool === "pptx_to_pdf"
+              ? "Selecionar apresentação PowerPoint"
+              : "Selecionar planilha Excel"
+          }
+          files={officeFiles}
+          onChange={setOfficeFiles}
+          multiple={false}
+          filters={[
+            tool === "word_to_pdf"
+              ? { name: "Word", extensions: ["doc", "docx", "rtf", "odt"] }
+              : tool === "pptx_to_pdf"
+              ? { name: "PowerPoint", extensions: ["ppt", "pptx"] }
+              : { name: "Excel", extensions: ["xls", "xlsx", "xlsm"] },
+          ]}
+        >
           <div className="flex justify-end">
             <button
               type="button"
@@ -1355,32 +1345,60 @@ export const PdfStudioView: React.FC<PdfStudioViewProps> = ({
               Converter para PDF
             </button>
           </div>
-        </div>
+        </DropZoneCard>
       )}
 
       {/* ==================== 10. HTML PARA PDF ==================== */}
       {tool === "html_to_pdf" && (
         <div className="space-y-4">
           <div className="surface-card rounded-xl p-4 space-y-4">
-            <div className="flex flex-wrap gap-2">
-              {(
-                [
-                  ["file", "Arquivo .html"],
-                  ["code", "Código HTML"],
-                  ["url", "Endereço URL"],
-                ] as const
-              ).map(([m, label]) => (
-                <button
-                  key={m}
-                  type="button"
-                  onClick={() => setHtmlMode(m)}
-                  className={`px-3 py-1.5 rounded-lg text-xs cursor-pointer ${
-                    htmlMode === m ? "tab-btn-active" : "tab-btn"
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap gap-2">
+                {(
+                  [
+                    ["file", "Arquivo .html"],
+                    ["code", "Código HTML"],
+                    ["url", "Endereço URL"],
+                  ] as const
+                ).map(([m, label]) => (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => setHtmlMode(m)}
+                    className={`px-3 py-1.5 rounded-lg text-xs cursor-pointer ${
+                      htmlMode === m ? "tab-btn-active" : "tab-btn"
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <button
+                type="button"
+                disabled={
+                  busy ||
+                  (htmlMode === "file" && htmlFiles.length === 0) ||
+                  (htmlMode === "code" && !htmlCode.trim()) ||
+                  (htmlMode === "url" && !htmlUrl.trim())
+                }
+                onClick={() =>
+                  runAction(() =>
+                    api.htmlToPdf(
+                      htmlMode === "file"
+                        ? htmlFiles[0].path
+                        : htmlMode === "code"
+                        ? htmlCode
+                        : htmlUrl.trim(),
+                      htmlMode === "code",
+                      null
+                    )
+                  )
+                }
+                className="btn-primary inline-flex items-center gap-2 px-4 py-1.5 rounded-lg text-xs cursor-pointer"
+              >
+                {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <FileCode2 className="w-4 h-4" />}
+                Converter para PDF
+              </button>
             </div>
 
             {htmlMode === "file" && (
@@ -1411,49 +1429,19 @@ export const PdfStudioView: React.FC<PdfStudioViewProps> = ({
                 className="field-input w-full px-3 py-2 text-xs"
               />
             )}
-
-            <div className="flex justify-end">
-              <button
-                type="button"
-                disabled={
-                  busy ||
-                  (htmlMode === "file" && htmlFiles.length === 0) ||
-                  (htmlMode === "code" && !htmlCode.trim()) ||
-                  (htmlMode === "url" && !htmlUrl.trim())
-                }
-                onClick={() =>
-                  runAction(() =>
-                    api.htmlToPdf(
-                      htmlMode === "file"
-                        ? htmlFiles[0].path
-                        : htmlMode === "code"
-                        ? htmlCode
-                        : htmlUrl.trim(),
-                      htmlMode === "code",
-                      null
-                    )
-                  )
-                }
-                className="btn-primary inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs cursor-pointer"
-              >
-                {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <FileCode2 className="w-4 h-4" />}
-                Converter para PDF
-              </button>
-            </div>
           </div>
         </div>
       )}
 
       {/* ==================== 11. PDF PARA JPG ==================== */}
       {tool === "pdf_to_jpg" && (
-        <div className="space-y-4">
-          <DropZoneCard
-            title="Selecionar PDF para converter em imagens"
-            files={convertPdfFile}
-            onChange={setConvertPdfFile}
-            multiple={false}
-            filters={[{ name: "PDF", extensions: ["pdf"] }]}
-          />
+        <DropZoneCard
+          title="Selecionar PDF para converter em imagens"
+          files={convertPdfFile}
+          onChange={setConvertPdfFile}
+          multiple={false}
+          filters={[{ name: "PDF", extensions: ["pdf"] }]}
+        >
           <div className="surface-card rounded-xl p-4 flex flex-wrap items-center justify-between gap-4">
             <div className="flex flex-wrap items-center gap-3 text-xs">
               <div className="flex items-center gap-1.5">
@@ -1551,7 +1539,7 @@ export const PdfStudioView: React.FC<PdfStudioViewProps> = ({
               </button>
             </div>
           </div>
-        </div>
+        </DropZoneCard>
       )}
 
       {/* ==================== 12. PDF PARA WORD / PPTX / EXCEL / MARKDOWN ==================== */}
@@ -1559,18 +1547,16 @@ export const PdfStudioView: React.FC<PdfStudioViewProps> = ({
         tool === "pdf_to_pptx" ||
         tool === "pdf_to_excel" ||
         tool === "pdf_to_markdown") && (
-        <div className="space-y-4">
-          <DropZoneCard
-            title="Selecionar arquivo PDF"
-            files={convertPdfFile}
-            onChange={(f) => {
-              setConvertPdfFile(f);
-              setMarkdownPreview("");
-            }}
-            multiple={false}
-            filters={[{ name: "PDF", extensions: ["pdf"] }]}
-          />
-
+        <DropZoneCard
+          title="Selecionar arquivo PDF"
+          files={convertPdfFile}
+          onChange={(f) => {
+            setConvertPdfFile(f);
+            setMarkdownPreview("");
+          }}
+          multiple={false}
+          filters={[{ name: "PDF", extensions: ["pdf"] }]}
+        >
           <div className="flex flex-wrap items-center justify-end gap-2">
             {tool === "pdf_to_markdown" && (
               <button
@@ -1664,7 +1650,7 @@ export const PdfStudioView: React.FC<PdfStudioViewProps> = ({
               />
             </div>
           )}
-        </div>
+        </DropZoneCard>
       )}
 
       {/* ==================== 13. GIRAR PDF (VISUAL ADOBE) ==================== */}
@@ -1678,14 +1664,13 @@ export const PdfStudioView: React.FC<PdfStudioViewProps> = ({
 
       {/* ==================== 14. NÚMEROS DE PÁGINA ==================== */}
       {tool === "page_numbers" && (
-        <div className="space-y-4">
-          <DropZoneCard
-            title="Selecionar PDF para numerar páginas"
-            files={stampFile}
-            onChange={setStampFile}
-            multiple={false}
-            filters={[{ name: "PDF", extensions: ["pdf"] }]}
-          />
+        <DropZoneCard
+          title="Selecionar PDF para numerar páginas"
+          files={stampFile}
+          onChange={setStampFile}
+          multiple={false}
+          filters={[{ name: "PDF", extensions: ["pdf"] }]}
+        >
           <div className="surface-card rounded-xl p-4 space-y-4 text-xs">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
@@ -1767,19 +1752,18 @@ export const PdfStudioView: React.FC<PdfStudioViewProps> = ({
               </button>
             </div>
           </div>
-        </div>
+        </DropZoneCard>
       )}
 
       {/* ==================== 15. MARCA D'ÁGUA ==================== */}
       {tool === "watermark" && (
-        <div className="space-y-4">
-          <DropZoneCard
-            title="Selecionar PDF para aplicar marca d'água"
-            files={stampFile}
-            onChange={setStampFile}
-            multiple={false}
-            filters={[{ name: "PDF", extensions: ["pdf"] }]}
-          />
+        <DropZoneCard
+          title="Selecionar PDF para aplicar marca d'água"
+          files={stampFile}
+          onChange={setStampFile}
+          multiple={false}
+          filters={[{ name: "PDF", extensions: ["pdf"] }]}
+        >
           <div className="surface-card rounded-xl p-4 space-y-4 text-xs">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
@@ -1856,19 +1840,18 @@ export const PdfStudioView: React.FC<PdfStudioViewProps> = ({
               </button>
             </div>
           </div>
-        </div>
+        </DropZoneCard>
       )}
 
       {/* ==================== 16. RECORTAR PDF ==================== */}
       {tool === "crop" && (
-        <div className="space-y-4">
-          <DropZoneCard
-            title="Selecionar PDF para recortar margens"
-            files={cropFile}
-            onChange={setCropFile}
-            multiple={false}
-            filters={[{ name: "PDF", extensions: ["pdf"] }]}
-          />
+        <DropZoneCard
+          title="Selecionar PDF para recortar margens"
+          files={cropFile}
+          onChange={setCropFile}
+          multiple={false}
+          filters={[{ name: "PDF", extensions: ["pdf"] }]}
+        >
           {cropInfo && cropInfo.pages[0] && (
             <div className="px-4 py-2.5 rounded-lg pill-accent text-xs flex flex-wrap gap-4 tabular-nums">
               <span><strong>{cropInfo.page_count}</strong> páginas</span>
@@ -1957,7 +1940,7 @@ export const PdfStudioView: React.FC<PdfStudioViewProps> = ({
               </button>
             </div>
           </div>
-        </div>
+        </DropZoneCard>
       )}
 
       {/* ==================== 17A. EDITAR PDF (EXCLUSIVO) ==================== */}
@@ -1989,15 +1972,13 @@ export const PdfStudioView: React.FC<PdfStudioViewProps> = ({
 
       {/* ==================== 18. FORMULÁRIOS PDF ==================== */}
       {tool === "forms" && (
-        <div className="space-y-4">
-          <DropZoneCard
-            title="Selecionar formulário PDF interativo"
-            files={formsFile}
-            onChange={setFormsFile}
-            multiple={false}
-            filters={[{ name: "PDF", extensions: ["pdf"] }]}
-          />
-
+        <DropZoneCard
+          title="Selecionar formulário PDF interativo"
+          files={formsFile}
+          onChange={setFormsFile}
+          multiple={false}
+          filters={[{ name: "PDF", extensions: ["pdf"] }]}
+        >
           {loadingForms && (
             <div className="flex items-center gap-2 text-xs text-sub">
               <Loader2 className="w-4 h-4 animate-spin text-[var(--accent-icon)]" />
@@ -2083,20 +2064,18 @@ export const PdfStudioView: React.FC<PdfStudioViewProps> = ({
               )}
             </div>
           )}
-        </div>
+        </DropZoneCard>
       )}
 
       {/* ==================== 19. PROTEGER / DESBLOQUEAR PDF ==================== */}
       {(tool === "protect" || tool === "unlock") && (
-        <div className="space-y-4">
-          <DropZoneCard
-            title={tool === "protect" ? "Selecionar PDF para proteger com senha" : "Selecionar PDF para desbloquear"}
-            files={lockFile}
-            onChange={setLockFile}
-            multiple={false}
-            filters={[{ name: "PDF", extensions: ["pdf"] }]}
-          />
-
+        <DropZoneCard
+          title={tool === "protect" ? "Selecionar PDF para proteger com senha" : "Selecionar PDF para desbloquear"}
+          files={lockFile}
+          onChange={setLockFile}
+          multiple={false}
+          filters={[{ name: "PDF", extensions: ["pdf"] }]}
+        >
           <div className="surface-card rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
             <div className="flex-1 min-w-[220px]">
               <label className="text-xs text-muted block mb-1">
@@ -2137,29 +2116,12 @@ export const PdfStudioView: React.FC<PdfStudioViewProps> = ({
               {tool === "protect" ? "Proteger PDF" : "Desbloquear PDF"}
             </button>
           </div>
-        </div>
+        </DropZoneCard>
       )}
 
       {/* ==================== 20. COMPARAR PDF ==================== */}
       {tool === "compare" && (
         <div className="space-y-4">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            <DropZoneCard
-              title="PDF Original (Versão A)"
-              files={diffA}
-              onChange={setDiffA}
-              multiple={false}
-              filters={[{ name: "PDF", extensions: ["pdf"] }]}
-            />
-            <DropZoneCard
-              title="PDF Revisado (Versão B)"
-              files={diffB}
-              onChange={setDiffB}
-              multiple={false}
-              filters={[{ name: "PDF", extensions: ["pdf"] }]}
-            />
-          </div>
-
           <div className="flex justify-end">
             <button
               type="button"
@@ -2219,6 +2181,23 @@ export const PdfStudioView: React.FC<PdfStudioViewProps> = ({
               </div>
             </div>
           )}
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <DropZoneCard
+              title="PDF Original (Versão A)"
+              files={diffA}
+              onChange={setDiffA}
+              multiple={false}
+              filters={[{ name: "PDF", extensions: ["pdf"] }]}
+            />
+            <DropZoneCard
+              title="PDF Revisado (Versão B)"
+              files={diffB}
+              onChange={setDiffB}
+              multiple={false}
+              filters={[{ name: "PDF", extensions: ["pdf"] }]}
+            />
+          </div>
         </div>
       )}
     </div>

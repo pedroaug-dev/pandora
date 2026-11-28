@@ -164,15 +164,14 @@ export const ToolsDataView: React.FC<ToolsDataViewProps> = ({
       <JobResultBanner job={job} error={error} onDismiss={() => { setJob(null); setError(null); }} />
 
       {tab === "data" && (
-        <div className="space-y-4">
-          <DropZoneCard
-            title="Converter CSV, Excel, JSON ou YAML"
-            subtitle="Corrige acentuação automaticamente"
-            files={dataFiles}
-            onChange={setDataFiles}
-            multiple={false}
-            filters={[{ name: "Dados", extensions: ["csv", "tsv", "xlsx", "xls", "ods", "json", "yaml", "yml"] }]}
-          />
+        <DropZoneCard
+          title="Converter CSV, Excel, JSON ou YAML"
+          subtitle="Corrige acentuação automaticamente"
+          files={dataFiles}
+          onChange={setDataFiles}
+          multiple={false}
+          filters={[{ name: "Dados", extensions: ["csv", "tsv", "xlsx", "xls", "ods", "json", "yaml", "yml"] }]}
+        >
           <div className="surface-card rounded-xl p-4 flex flex-wrap items-center justify-between gap-4 text-xs">
             <div className="flex flex-wrap items-center gap-3">
               <span className="text-sub">Formato de saída:</span>
@@ -230,7 +229,7 @@ export const ToolsDataView: React.FC<ToolsDataViewProps> = ({
               Converter
             </button>
           </div>
-        </div>
+        </DropZoneCard>
       )}
 
       {tab === "ocr" && (
@@ -282,74 +281,73 @@ export const ToolsDataView: React.FC<ToolsDataViewProps> = ({
             onChange={setOcrFiles}
             multiple={false}
             filters={[{ name: "Imagens", extensions: ["png", "jpg", "jpeg", "bmp", "tiff"] }]}
-          />
-
-          <div className="flex justify-end">
-            <button
-              type="button"
-              disabled={busy || !ocrFiles[0]}
-              onClick={async () => {
-                setBusy(true);
-                setError(null);
-                try {
-                  setOcrResult(await api.ocrImage(ocrFiles[0].path, ocrLang));
-                } catch (e) {
-                  setError(extractErrorMessage(e));
-                } finally {
-                  setBusy(false);
-                }
-              }}
-              className="btn-primary inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs cursor-pointer"
-            >
-              <ScanText className="w-4 h-4" />
-              Extrair texto
-            </button>
-          </div>
-
-          {ocrResult && (
-            <div className="surface-card rounded-xl p-4 space-y-2.5">
-              <div className="flex items-center justify-between text-xs">
-                <span className="font-semibold text-main tabular-nums">
-                  {ocrResult.language} • {ocrResult.line_count} linhas • {ocrResult.char_count} caracteres
-                </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    navigator.clipboard.writeText(ocrResult.text);
-                    showToast("Texto copiado.");
-                  }}
-                  className="btn-secondary inline-flex items-center gap-1.5 px-3 py-1 rounded-md text-xs cursor-pointer"
-                >
-                  <CopyCheck className="w-3.5 h-3.5 text-[var(--accent-icon)]" />
-                  Copiar
-                </button>
-              </div>
-              <textarea
-                readOnly
-                rows={8}
-                value={ocrResult.text}
-                className="field-input w-full p-3 font-mono selectable"
-              />
+          >
+            <div className="flex justify-end">
+              <button
+                type="button"
+                disabled={busy || !ocrFiles[0]}
+                onClick={async () => {
+                  setBusy(true);
+                  setError(null);
+                  try {
+                    setOcrResult(await api.ocrImage(ocrFiles[0].path, ocrLang));
+                  } catch (e) {
+                    setError(extractErrorMessage(e));
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+                className="btn-primary inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs cursor-pointer"
+              >
+                <ScanText className="w-4 h-4" />
+                Extrair texto
+              </button>
             </div>
-          )}
+
+            {ocrResult && (
+              <div className="surface-card rounded-xl p-4 space-y-2.5">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-semibold text-main tabular-nums">
+                    {ocrResult.language} • {ocrResult.line_count} linhas • {ocrResult.char_count} caracteres
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard.writeText(ocrResult.text);
+                      showToast("Texto copiado.");
+                    }}
+                    className="btn-secondary inline-flex items-center gap-1.5 px-3 py-1 rounded-md text-xs cursor-pointer"
+                  >
+                    <CopyCheck className="w-3.5 h-3.5 text-[var(--accent-icon)]" />
+                    Copiar
+                  </button>
+                </div>
+                <textarea
+                  readOnly
+                  rows={8}
+                  value={ocrResult.text}
+                  className="field-input w-full p-3 font-mono selectable"
+                />
+              </div>
+            )}
+          </DropZoneCard>
         </div>
       )}
 
       {tab === "privacy" && (
-        <div className="space-y-4">
-          <DropZoneCard
-            title="Remover metadados e dados ocultos"
-            subtitle="Fotos (EXIF/GPS), PDF e Office (.docx, .xlsx, .pptx)"
-            files={privFiles}
-            onChange={setPrivFiles}
-            multiple
-            filters={[
-              {
-                name: "Arquivos",
-                extensions: ["pdf", "jpg", "jpeg", "png", "webp", "bmp", "tiff", "docx", "xlsx", "pptx"],
-              },
-            ]}
-          />
+        <DropZoneCard
+          title="Remover metadados e dados ocultos"
+          subtitle="Fotos (EXIF/GPS), PDF e Office (.docx, .xlsx, .pptx)"
+          files={privFiles}
+          onChange={setPrivFiles}
+          multiple
+          filters={[
+            {
+              name: "Arquivos",
+              extensions: ["pdf", "jpg", "jpeg", "png", "webp", "bmp", "tiff", "docx", "xlsx", "pptx"],
+            },
+          ]}
+        >
           <div className="flex justify-end">
             <button
               type="button"
@@ -378,7 +376,7 @@ export const ToolsDataView: React.FC<ToolsDataViewProps> = ({
               Limpar {privFiles.length} arquivo(s)
             </button>
           </div>
-        </div>
+        </DropZoneCard>
       )}
 
       {tab === "duplicates" && (
@@ -505,13 +503,12 @@ export const ToolsDataView: React.FC<ToolsDataViewProps> = ({
       )}
 
       {tab === "rename" && (
-        <div className="space-y-4">
-          <DropZoneCard
-            title="Renomear arquivos em lote"
-            files={renFiles}
-            onChange={setRenFiles}
-            multiple
-          />
+        <DropZoneCard
+          title="Renomear arquivos em lote"
+          files={renFiles}
+          onChange={setRenFiles}
+          multiple
+        >
           <div className="surface-card rounded-xl p-4 grid grid-cols-2 md:grid-cols-4 gap-3 text-xs">
             <input
               placeholder="Prefixo"
@@ -593,7 +590,7 @@ export const ToolsDataView: React.FC<ToolsDataViewProps> = ({
               ))}
             </div>
           )}
-        </div>
+        </DropZoneCard>
       )}
 
       {tab === "qr" && (

@@ -144,9 +144,8 @@ export const MediaStudioView: React.FC<MediaStudioViewProps> = ({
             extensions: ["mp4", "mkv", "mov", "avi", "webm", "wmv", "flv", "mp3", "wav", "flac", "aac", "m4a", "ogg", "opus"],
           },
         ]}
-      />
-
-      {probe && (
+      >
+        {probe && (
         <div className="px-4 py-2 rounded-lg surface-subtle text-xs text-sub flex flex-wrap gap-4 tabular-nums">
           <span>Duração: <strong className="text-main">{probe.duration_sec.toFixed(1)}s</strong></span>
           {probe.width && probe.height && (
@@ -454,6 +453,7 @@ export const MediaStudioView: React.FC<MediaStudioViewProps> = ({
           </div>
         </div>
       )}
+      </DropZoneCard>
     </div>
   );
 };
