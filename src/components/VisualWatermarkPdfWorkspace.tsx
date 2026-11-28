@@ -75,7 +75,7 @@ const PRESET_COLORS = [
   { hex: "#dc2626", label: "Vermelho confidencial" },
   { hex: "#1d4ed8", label: "Azul institucional" },
   { hex: "#15803d", label: "Verde" },
-  { hex: "#ea580c", label: "Laranja Sun Fox" },
+  { hex: "#ea580c", label: "Laranja Pandora" },
 ];
 
 /** Top 10 most widely used corporate & editorial fonts on Windows/Office. */
@@ -252,7 +252,7 @@ function renderTextWatermarkToPng(
  * - Per-watermark page scope OR optional global "Usar as mesmas páginas para todas" sync
  * - Top 10 most-used Windows/Office fonts rendered with 100% fidelity in the final PDF
  * - Direct in-preview manipulation: drag to move, top circular handle to rotate,
- *   bottom-right Sun Fox semicircle grip to resize proportionally in real time
+ *   bottom-right Pandora semicircle grip to resize proportionally in real time
  * - True layer control per element: "Atrás do texto" (Multiply) vs "À frente de tudo" (Normal)
  */
 export const VisualWatermarkPdfWorkspace: React.FC<VisualWatermarkPdfWorkspaceProps> = ({
@@ -834,10 +834,10 @@ export const VisualWatermarkPdfWorkspace: React.FC<VisualWatermarkPdfWorkspacePr
 
                         {/* Magnetic Center Alignment Guides */}
                         {snappedCenterX && (
-                          <div className="absolute inset-y-0 left-1/2 w-px bg-orange-500/60 pointer-events-none" />
+                          <div className="absolute inset-y-0 left-1/2 w-px bg-blue-600/60 pointer-events-none" />
                         )}
                         {snappedCenterY && (
-                          <div className="absolute inset-x-0 top-1/2 h-px bg-orange-500/60 pointer-events-none" />
+                          <div className="absolute inset-x-0 top-1/2 h-px bg-blue-600/60 pointer-events-none" />
                         )}
 
                         {/* Render Every Watermark Element Active on This Page */}
@@ -876,8 +876,8 @@ export const VisualWatermarkPdfWorkspace: React.FC<VisualWatermarkPdfWorkspacePr
                                   : "cursor-grab"
                               } ${
                                 isSel
-                                  ? "border border-dashed border-orange-500 ring-1 ring-orange-500/40"
-                                  : "border border-dashed border-transparent hover:border-orange-400/70"
+                                  ? "border border-dashed border-blue-500 ring-1 ring-blue-500/40"
+                                  : "border border-dashed border-transparent hover:border-sky-400/70"
                               }`}
                             >
                               {item.kind === "text" ? (
@@ -920,11 +920,11 @@ export const VisualWatermarkPdfWorkspace: React.FC<VisualWatermarkPdfWorkspacePr
                                       type="button"
                                       onPointerDown={(ev) => handleStartRotate(ev, item)}
                                       title={`Girar (${item.angle}° • Segure Shift p/ 15°)`}
-                                      className="w-6 h-6 rounded-full sunfox-gradient text-white shadow-md flex items-center justify-center cursor-grab active:cursor-grabbing hover:scale-110 transition-transform"
+                                      className="w-6 h-6 rounded-full pandora-gradient text-white shadow-md flex items-center justify-center cursor-grab active:cursor-grabbing hover:scale-110 transition-transform"
                                     >
                                       <RotateCw className="w-3 h-3" />
                                     </button>
-                                    <div className="w-px h-3 bg-orange-500/80 pointer-events-none" />
+                                    <div className="w-px h-3 bg-blue-600/80 pointer-events-none" />
                                   </div>
 
                                   {/* Top-Right Remove Button */}
@@ -941,14 +941,14 @@ export const VisualWatermarkPdfWorkspace: React.FC<VisualWatermarkPdfWorkspacePr
                                     <X className="w-3 h-3" />
                                   </button>
 
-                                  {/* Bottom-Right Sun Fox Semicircle Resize Grip */}
+                                  {/* Bottom-Right Pandora Semicircle Resize Grip */}
                                   <button
                                     type="button"
                                     onPointerDown={(ev) => handleStartResize(ev, item)}
                                     title="Arraste para aumentar ou diminuir o tamanho"
                                     className="absolute -bottom-2 -right-2 w-5 h-5 flex items-center justify-center cursor-nwse-resize group/grip"
                                   >
-                                    <span className="w-4 h-2.5 rounded-b-full -rotate-45 sunfox-gradient border-[1.5px] border-white shadow-md group-hover/grip:scale-115 transition-transform" />
+                                    <span className="w-4 h-2.5 rounded-b-full -rotate-45 pandora-gradient border-[1.5px] border-white shadow-md group-hover/grip:scale-115 transition-transform" />
                                   </button>
 
                                   {/* Live Telemetry Badge while transforming */}
@@ -1242,7 +1242,7 @@ export const VisualWatermarkPdfWorkspace: React.FC<VisualWatermarkPdfWorkspacePr
                                 style={{ backgroundColor: c.hex }}
                                 className={`w-6 h-6 rounded-full cursor-pointer transition ${
                                   selectedItem.colorHex.toLowerCase() === c.hex.toLowerCase()
-                                    ? "ring-2 ring-offset-2 ring-orange-500 scale-110"
+                                    ? "ring-2 ring-offset-2 ring-blue-500 scale-110"
                                     : "border border-black/15 hover:scale-105"
                                 }`}
                               />
@@ -1263,7 +1263,7 @@ export const VisualWatermarkPdfWorkspace: React.FC<VisualWatermarkPdfWorkspacePr
                                   }}
                                   className={`relative w-6 h-6 rounded-full cursor-pointer transition inline-flex items-center justify-center ${
                                     isCustomColor
-                                      ? "ring-2 ring-offset-2 ring-orange-500 scale-110"
+                                      ? "ring-2 ring-offset-2 ring-blue-500 scale-110"
                                       : "border border-black/15 hover:scale-105"
                                   }`}
                                 >
@@ -1306,7 +1306,7 @@ export const VisualWatermarkPdfWorkspace: React.FC<VisualWatermarkPdfWorkspacePr
                               opacity: parseFloat(e.target.value),
                             })
                           }
-                          className="w-full accent-orange-500"
+                          className="w-full accent-blue-600"
                         />
                       </div>
 
@@ -1330,7 +1330,7 @@ export const VisualWatermarkPdfWorkspace: React.FC<VisualWatermarkPdfWorkspacePr
                                 fontSize: parseInt(e.target.value, 10),
                               })
                             }
-                            className="w-full accent-orange-500"
+                            className="w-full accent-blue-600"
                           />
                         </div>
                       ) : (
@@ -1352,7 +1352,7 @@ export const VisualWatermarkPdfWorkspace: React.FC<VisualWatermarkPdfWorkspacePr
                                 imageWidthNorm: parseFloat(e.target.value),
                               })
                             }
-                            className="w-full accent-orange-500"
+                            className="w-full accent-blue-600"
                           />
                         </div>
                       )}
@@ -1376,7 +1376,7 @@ export const VisualWatermarkPdfWorkspace: React.FC<VisualWatermarkPdfWorkspacePr
                               angle: parseInt(e.target.value, 10),
                             })
                           }
-                          className="w-full accent-orange-500"
+                          className="w-full accent-blue-600"
                         />
                         <div className="flex items-center gap-1">
                           {[-45, 0, 45, 90].map((deg) => (

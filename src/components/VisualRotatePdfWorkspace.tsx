@@ -473,7 +473,7 @@ export const VisualRotatePdfWorkspace: React.FC<VisualRotatePdfWorkspaceProps> =
                     type="button"
                     onClick={() => setViewMode("grid")}
                     className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs cursor-pointer ${
-                      viewMode === "grid" ? "sunfox-gradient text-white font-semibold" : "text-sub"
+                      viewMode === "grid" ? "pandora-gradient text-white font-semibold" : "text-sub"
                     }`}
                   >
                     <Grid2X2 className="w-3.5 h-3.5" />
@@ -483,7 +483,7 @@ export const VisualRotatePdfWorkspace: React.FC<VisualRotatePdfWorkspaceProps> =
                     type="button"
                     onClick={() => setViewMode("focus")}
                     className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs cursor-pointer ${
-                      viewMode === "focus" ? "sunfox-gradient text-white font-semibold" : "text-sub"
+                      viewMode === "focus" ? "pandora-gradient text-white font-semibold" : "text-sub"
                     }`}
                   >
                     <Maximize2 className="w-3.5 h-3.5" />
@@ -547,7 +547,7 @@ export const VisualRotatePdfWorkspace: React.FC<VisualRotatePdfWorkspaceProps> =
                       type="checkbox"
                       checked={applyToAllFiles}
                       onChange={(e) => setApplyToAllFiles(e.target.checked)}
-                      className="accent-orange-500 rounded cursor-pointer"
+                      className="accent-blue-600 rounded cursor-pointer"
                     />
                     Girar todos os PDFs ({files.length})
                   </label>
@@ -581,7 +581,7 @@ export const VisualRotatePdfWorkspace: React.FC<VisualRotatePdfWorkspaceProps> =
                       key={p.pageNumber}
                       className={`surface-card rounded-2xl p-3 flex flex-col items-center gap-2.5 transition ${
                         deg !== 0
-                          ? "ring-2 ring-orange-400/80"
+                          ? "ring-2 ring-sky-400/80"
                           : isTargeted
                           ? "border-[var(--border-strong)]"
                           : "opacity-60"

@@ -92,14 +92,19 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
   return (
     <div className="space-y-6">
-      {/* Compact Inviting Sun Fox Hero Header */}
+      {/* Executive Pandora Horizon Hero Header */}
       <div className="hero-surface rounded-2xl p-5 space-y-4">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="flex items-center gap-3.5">
             <img
-              src="/sunfox-logo.png"
+              src="/pandora-logo.svg"
               alt="Pandora"
-              className="w-12 h-12 rounded-2xl shadow-sm shrink-0"
+              className="w-12 h-12 rounded-2xl shadow-sm shrink-0 dark:hidden"
+            />
+            <img
+              src="/pandora-logo-dark.svg"
+              alt="Pandora"
+              className="w-12 h-12 rounded-2xl shadow-sm shrink-0 hidden dark:block"
             />
             <div>
               <h1 className="text-xl font-bold text-main tracking-tight">
@@ -195,7 +200,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   key={tool.id}
                   type="button"
                   onClick={() => onNavigate(tool.section, tool.subTab, tool.id)}
-                  className="surface-card hover:border-orange-400 inline-flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-medium text-main transition cursor-pointer"
+                  className="surface-card hover:border-sky-400 inline-flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-medium text-main transition cursor-pointer"
                 >
                   <span
                     className={`w-5 h-5 rounded-md flex items-center justify-center [&>svg]:w-3 [&>svg]:h-3 ${cat.tileClass}`}

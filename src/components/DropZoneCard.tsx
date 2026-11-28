@@ -173,7 +173,7 @@ export const DropZoneCard: React.FC<DropZoneCardProps> = ({
 
   const totalSize = files.reduce((acc, f) => acc + f.size_bytes, 0);
 
-  // Empty state: Inviting iLovePDF-inspired center drop stage with Sun Fox CTA
+  // Empty state: Inviting iLovePDF-inspired center drop stage with Pandora CTA
   if (files.length === 0) {
     return (
       <div className="space-y-4">
@@ -237,7 +237,7 @@ export const DropZoneCard: React.FC<DropZoneCardProps> = ({
     <div className="space-y-4">
       <div
         className={`surface-card rounded-2xl p-4 space-y-3 transition ${
-          dragging ? "ring-2 ring-orange-400" : ""
+          dragging ? "ring-2 ring-sky-400" : ""
         }`}
       >
       <div className="flex flex-wrap items-center justify-between gap-2">

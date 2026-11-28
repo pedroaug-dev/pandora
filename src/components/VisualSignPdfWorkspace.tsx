@@ -1667,7 +1667,7 @@ export const VisualSignPdfWorkspace: React.FC<VisualSignPdfWorkspaceProps> = ({
 
           {/* Co-signing session indicator when chaining multiple signatures on the same PDF */}
           {activeFile && sessionSignatures.length > 0 && workingPdfPath && (
-            <div className="surface-card rounded-2xl px-4 py-3 border border-orange-500/35 flex flex-wrap items-center justify-between gap-3">
+            <div className="surface-card rounded-2xl px-4 py-3 border border-blue-500/35 flex flex-wrap items-center justify-between gap-3">
               <div className="space-y-1 min-w-0">
                 <div className="inline-flex items-center gap-2 text-xs font-semibold text-main">
                   <ShieldCheck className="w-4 h-4 text-[var(--accent-icon)] shrink-0" />
@@ -1856,8 +1856,8 @@ export const VisualSignPdfWorkspace: React.FC<VisualSignPdfWorkspaceProps> = ({
                             isMovingThis ? "cursor-grabbing" : "cursor-grab"
                           } ${
                             isSel
-                              ? "ring-1 ring-orange-500/90 border border-dashed border-orange-500/80 bg-transparent"
-                              : "border border-dashed border-zinc-500/50 hover:border-orange-500/80 bg-transparent"
+                              ? "ring-1 ring-blue-500/90 border border-dashed border-blue-500/80 bg-transparent"
+                              : "border border-dashed border-zinc-500/50 hover:border-blue-500/80 bg-transparent"
                           }`}
                         >
                           <img
@@ -1901,9 +1901,9 @@ export const VisualSignPdfWorkspace: React.FC<VisualSignPdfWorkspaceProps> = ({
                           width: `${Math.abs(dragBox.curX - dragBox.startX) * 100}%`,
                           height: `${Math.abs(dragBox.curY - dragBox.startY) * 100}%`,
                         }}
-                        className="absolute border-2 border-dashed border-orange-500 bg-orange-500/15 rounded-md pointer-events-none flex items-center justify-center"
+                        className="absolute border-2 border-dashed border-blue-500 bg-blue-600/15 rounded-md pointer-events-none flex items-center justify-center"
                       >
-                        <span className="px-2 py-0.5 rounded bg-orange-600 text-white text-[10px] font-semibold">
+                        <span className="px-2 py-0.5 rounded bg-blue-600 text-white text-[10px] font-semibold">
                           Área da assinatura
                         </span>
                       </div>
@@ -1958,7 +1958,7 @@ export const VisualSignPdfWorkspace: React.FC<VisualSignPdfWorkspaceProps> = ({
                   if (e.key === "Enter" || e.key === " ") setSigModalOpen(true);
                 }}
                 title="Clique para abrir a tela ampliada de assinatura"
-                className="relative w-full h-28 rounded-xl border border-dashed border-[var(--border-strong)] bg-white dark:bg-zinc-950/90 flex items-center justify-center overflow-hidden cursor-pointer hover:border-orange-500 transition group"
+                className="relative w-full h-28 rounded-xl border border-dashed border-[var(--border-strong)] bg-white dark:bg-zinc-950/90 flex items-center justify-center overflow-hidden cursor-pointer hover:border-blue-500 transition group"
               >
                 {sigDataUrl && strokes.length === 0 ? (
                   <img
@@ -2021,7 +2021,7 @@ export const VisualSignPdfWorkspace: React.FC<VisualSignPdfWorkspaceProps> = ({
                   onClick={() => setCertSourceTab("machine")}
                   className={`inline-flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-lg font-medium cursor-pointer transition ${
                     certSourceTab === "machine"
-                      ? "sunfox-gradient text-white font-semibold"
+                      ? "pandora-gradient text-white font-semibold"
                       : "text-sub hover:text-main"
                   }`}
                 >
@@ -2033,7 +2033,7 @@ export const VisualSignPdfWorkspace: React.FC<VisualSignPdfWorkspaceProps> = ({
                   onClick={() => setCertSourceTab("pfx")}
                   className={`inline-flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-lg font-medium cursor-pointer transition ${
                     certSourceTab === "pfx"
-                      ? "sunfox-gradient text-white font-semibold"
+                      ? "pandora-gradient text-white font-semibold"
                       : "text-sub hover:text-main"
                   }`}
                 >
@@ -2106,7 +2106,7 @@ export const VisualSignPdfWorkspace: React.FC<VisualSignPdfWorkspaceProps> = ({
                                 {hasSaved && (
                                   <span
                                     title="Configurações salvas para este certificado"
-                                    className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-orange-500/15 text-orange-600 dark:text-orange-400 text-[9px] font-semibold"
+                                    className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-blue-600/15 text-blue-600 dark:text-sky-400 text-[9px] font-semibold"
                                   >
                                     <BookmarkCheck className="w-2.5 h-2.5" />
                                     Salvo
@@ -2232,8 +2232,8 @@ export const VisualSignPdfWorkspace: React.FC<VisualSignPdfWorkspaceProps> = ({
                     </button>
                   </div>
                   {loadedProfileForCert && (
-                    <div className="flex items-center justify-between gap-2 px-2 py-1 rounded-lg bg-orange-500/10 border border-orange-500/25 text-[10px]">
-                      <span className="inline-flex items-center gap-1 font-semibold text-orange-600 dark:text-orange-400">
+                    <div className="flex items-center justify-between gap-2 px-2 py-1 rounded-lg bg-blue-600/10 border border-blue-500/25 text-[10px]">
+                      <span className="inline-flex items-center gap-1 font-semibold text-blue-600 dark:text-sky-400">
                         <BookmarkCheck className="w-3 h-3 shrink-0" />
                         Configuração salva aplicada
                       </span>
@@ -2289,7 +2289,7 @@ export const VisualSignPdfWorkspace: React.FC<VisualSignPdfWorkspaceProps> = ({
                           backgroundSize: "12px 12px",
                           backgroundPosition: "0 0, 0 6px, 6px -6px, -6px 0px",
                         }}
-                        className="w-full rounded-lg border border-subtle bg-white p-2 flex items-center justify-center cursor-pointer hover:border-orange-500 transition"
+                        className="w-full rounded-lg border border-subtle bg-white p-2 flex items-center justify-center cursor-pointer hover:border-blue-500 transition"
                       >
                         <img
                           src={liveCertSealUrl}
@@ -2495,7 +2495,7 @@ export const VisualSignPdfWorkspace: React.FC<VisualSignPdfWorkspaceProps> = ({
                         type="checkbox"
                         checked={saveProfileOnSign}
                         onChange={(e) => setSaveProfileOnSign(e.target.checked)}
-                        className="mt-0.5 shrink-0 accent-orange-500"
+                        className="mt-0.5 shrink-0 accent-blue-600"
                       />
                       <span className="leading-snug">
                         <strong className="text-main font-medium block">
@@ -2515,7 +2515,7 @@ export const VisualSignPdfWorkspace: React.FC<VisualSignPdfWorkspaceProps> = ({
                         type="checkbox"
                         checked={lockDocument}
                         onChange={(e) => setLockDocument(e.target.checked)}
-                        className="mt-0.5 shrink-0 accent-orange-500"
+                        className="mt-0.5 shrink-0 accent-blue-600"
                       />
                       <span className="leading-snug">
                         <strong className="text-main font-medium block">
@@ -2589,7 +2589,7 @@ export const VisualSignPdfWorkspace: React.FC<VisualSignPdfWorkspaceProps> = ({
                       title={c.label}
                       className={`w-6 h-6 rounded-full border-2 transition cursor-pointer ${
                         penColor === c.hex
-                          ? "border-orange-500 scale-110 ring-2 ring-orange-500/30"
+                          ? "border-blue-500 scale-110 ring-2 ring-blue-500/30"
                           : "border-zinc-300 dark:border-zinc-700"
                       }`}
                       style={{ backgroundColor: c.hex }}
@@ -2918,7 +2918,7 @@ export const VisualSignPdfWorkspace: React.FC<VisualSignPdfWorkspaceProps> = ({
                               logoOpacity: parseFloat(e.target.value),
                             }))
                           }
-                          className="w-full accent-orange-500"
+                          className="w-full accent-blue-600"
                         />
                       </div>
                     </div>
@@ -2936,7 +2936,7 @@ export const VisualSignPdfWorkspace: React.FC<VisualSignPdfWorkspaceProps> = ({
                         }
                         className={`px-2.5 py-1.5 rounded-lg text-[11px] cursor-pointer transition ${
                           appearanceDraft.textAlign === "auto"
-                            ? "sunfox-gradient text-white font-semibold"
+                            ? "pandora-gradient text-white font-semibold"
                             : "text-sub hover:text-main"
                         }`}
                       >
@@ -2950,7 +2950,7 @@ export const VisualSignPdfWorkspace: React.FC<VisualSignPdfWorkspaceProps> = ({
                         }
                         className={`p-1.5 rounded-lg cursor-pointer transition ${
                           appearanceDraft.textAlign === "left"
-                            ? "sunfox-gradient text-white"
+                            ? "pandora-gradient text-white"
                             : "text-sub hover:text-main"
                         }`}
                       >
@@ -2964,7 +2964,7 @@ export const VisualSignPdfWorkspace: React.FC<VisualSignPdfWorkspaceProps> = ({
                         }
                         className={`p-1.5 rounded-lg cursor-pointer transition ${
                           appearanceDraft.textAlign === "right"
-                            ? "sunfox-gradient text-white"
+                            ? "pandora-gradient text-white"
                             : "text-sub hover:text-main"
                         }`}
                       >
@@ -3001,7 +3001,7 @@ export const VisualSignPdfWorkspace: React.FC<VisualSignPdfWorkspaceProps> = ({
                       type="checkbox"
                       checked={saveProfileOnSign}
                       onChange={(e) => setSaveProfileOnSign(e.target.checked)}
-                      className="accent-orange-500"
+                      className="accent-blue-600"
                     />
                     <span>Salvar como padrão para este certificado</span>
                   </label>

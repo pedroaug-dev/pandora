@@ -223,7 +223,7 @@ export const ImageStudioView: React.FC<ImageStudioViewProps> = ({
             max="100"
             value={opts.quality}
             onChange={(e) => setOpts({ ...opts, quality: parseInt(e.target.value, 10) })}
-            className="w-full accent-orange-500 mt-2"
+            className="w-full accent-blue-600 mt-2"
           />
         </div>
 
@@ -278,7 +278,7 @@ export const ImageStudioView: React.FC<ImageStudioViewProps> = ({
                 type="checkbox"
                 checked={opts.strip_metadata}
                 onChange={(e) => setOpts({ ...opts, strip_metadata: e.target.checked })}
-                className="accent-orange-500"
+                className="accent-blue-600"
               />
               Remover EXIF / GPS
             </label>
@@ -287,7 +287,7 @@ export const ImageStudioView: React.FC<ImageStudioViewProps> = ({
                 type="checkbox"
                 checked={opts.scan_enhance}
                 onChange={(e) => setOpts({ ...opts, scan_enhance: e.target.checked })}
-                className="accent-orange-500"
+                className="accent-blue-600"
               />
               Filtro Scanner
             </label>
@@ -296,7 +296,7 @@ export const ImageStudioView: React.FC<ImageStudioViewProps> = ({
                 type="checkbox"
                 checked={opts.grayscale}
                 onChange={(e) => setOpts({ ...opts, grayscale: e.target.checked })}
-                className="accent-orange-500"
+                className="accent-blue-600"
               />
               Preto e branco
             </label>

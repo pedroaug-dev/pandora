@@ -206,7 +206,7 @@ export const ToolsDataView: React.FC<ToolsDataViewProps> = ({
                     type="checkbox"
                     checked={excelBom}
                     onChange={(e) => setExcelBom(e.target.checked)}
-                    className="accent-orange-500"
+                    className="accent-blue-600"
                   />
                   UTF-8 BOM (Excel)
                 </label>
@@ -559,7 +559,7 @@ export const ToolsDataView: React.FC<ToolsDataViewProps> = ({
                 type="checkbox"
                 checked={renOpts.add_numbering}
                 onChange={(e) => setRenOpts({ ...renOpts, add_numbering: e.target.checked })}
-                className="accent-orange-500"
+                className="accent-blue-600"
               />
               Numerar (_001)
             </label>
@@ -568,7 +568,7 @@ export const ToolsDataView: React.FC<ToolsDataViewProps> = ({
                 type="checkbox"
                 checked={renOpts.use_regex}
                 onChange={(e) => setRenOpts({ ...renOpts, use_regex: e.target.checked })}
-                className="accent-orange-500"
+                className="accent-blue-600"
               />
               Expressão regular
             </label>
