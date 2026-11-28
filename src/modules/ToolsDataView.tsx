@@ -32,6 +32,7 @@ import {
 import { useToasts } from "@/context/ToastContext";
 import { DropZoneCard } from "@/components/DropZoneCard";
 import { JobResultBanner } from "@/components/JobResultBanner";
+import { BatchProgressBar } from "@/components/SkeletonLoader";
 
 type ToolTab = "data" | "ocr" | "privacy" | "duplicates" | "rename" | "qr";
 
@@ -159,6 +160,15 @@ export const ToolsDataView: React.FC<ToolsDataViewProps> = ({
 
       {toast && (
         <div className="banner-success px-4 py-2.5 rounded-xl text-xs font-medium">{toast}</div>
+      )}
+
+      {busy && (
+        <BatchProgressBar
+          label="Processando operação..."
+          current={1}
+          total={1}
+          indeterminate
+        />
       )}
 
       <JobResultBanner job={job} error={error} onDismiss={() => { setJob(null); setError(null); }} />

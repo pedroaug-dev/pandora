@@ -10,6 +10,7 @@ import { api, extractErrorMessage, formatBytes } from "@/services/tauriApi";
 import { useToasts } from "@/context/ToastContext";
 import { DropZoneCard } from "@/components/DropZoneCard";
 import { JobResultBanner } from "@/components/JobResultBanner";
+import { BatchProgressBar } from "@/components/SkeletonLoader";
 
 interface MediaStudioViewProps {
   overview: SystemOverview | null;
@@ -130,6 +131,15 @@ export const MediaStudioView: React.FC<MediaStudioViewProps> = ({
           </button>
         ))}
       </div>
+
+      {busy && (
+        <BatchProgressBar
+          label="Processando vídeo / áudio..."
+          current={1}
+          total={1}
+          indeterminate
+        />
+      )}
 
       <JobResultBanner job={job} error={error} onDismiss={() => { setJob(null); setError(null); }} />
 

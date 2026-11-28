@@ -11,6 +11,7 @@ import {
 import { useToasts } from "@/context/ToastContext";
 import { DropZoneCard } from "@/components/DropZoneCard";
 import { JobResultBanner } from "@/components/JobResultBanner";
+import { BatchProgressBar } from "@/components/SkeletonLoader";
 
 interface ArchiveViewProps {
   initialTab?: string;
@@ -155,6 +156,15 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
           Extrair e Visualizar
         </button>
       </div>
+
+      {busy && (
+        <BatchProgressBar
+          label={tab === "create" ? "Compactando arquivos..." : "Processando arquivo compactado..."}
+          current={1}
+          total={1}
+          indeterminate
+        />
+      )}
 
       <JobResultBanner job={job} error={error} onDismiss={() => { setJob(null); setError(null); }} />
 

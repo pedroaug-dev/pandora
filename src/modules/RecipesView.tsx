@@ -5,6 +5,7 @@ import { api, extractErrorMessage, pickFiles } from "@/services/tauriApi";
 import { useToasts } from "@/context/ToastContext";
 import { DropZoneCard } from "@/components/DropZoneCard";
 import { JobResultBanner } from "@/components/JobResultBanner";
+import { BatchProgressBar } from "@/components/SkeletonLoader";
 
 interface RecipesViewProps {
   onJobDone: () => void;
@@ -62,6 +63,15 @@ export const RecipesView: React.FC<RecipesViewProps> = ({ onJobDone }) => {
         <Wand2 className="w-5 h-5 text-[var(--accent-icon)]" />
         <h1 className="text-lg font-semibold text-main">Automações</h1>
       </div>
+
+      {busy && (
+        <BatchProgressBar
+          label={`Executando ${activeRecipe?.name ?? "automação"}...`}
+          current={1}
+          total={1}
+          indeterminate
+        />
+      )}
 
       <JobResultBanner job={job} error={error} onDismiss={() => { setJob(null); setError(null); }} />
 
