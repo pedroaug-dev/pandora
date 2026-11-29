@@ -1,108 +1,37 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
   <defs>
-    <clipPath id="squircleClip">
-      <rect x="12" y="12" width="488" height="488" rx="116" ry="116"/>
-    </clipPath>
-    <clipPath id="leftHalf">
-      <rect x="0" y="0" width="256" height="512"/>
-    </clipPath>
-    <clipPath id="rightHalf">
-      <rect x="256" y="0" width="256" height="512"/>
-    </clipPath>
-
-    <!-- Upper sky gradients (deep sapphire outer edges fading smoothly into luminous horizon center) -->
-    <linearGradient id="skyLeft" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#13338F"/>
-      <stop offset="50%" stop-color="#1D4ED8"/>
-      <stop offset="100%" stop-color="#1E40AF"/>
+    <linearGradient id="bgSquircle" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0A1535"/>
+      <stop offset="55%" stop-color="#081129"/>
+      <stop offset="100%" stop-color="#060C1F"/>
     </linearGradient>
-    <linearGradient id="skyRight" x1="1" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#1D64D8"/>
-      <stop offset="48%" stop-color="#2BA8F0"/>
-      <stop offset="100%" stop-color="#38BDF8"/>
+    <linearGradient id="stemGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#2255C4"/>
+      <stop offset="100%" stop-color="#1B46A8"/>
     </linearGradient>
-
-    <!-- Soft multi-stop radial energy bloom rising from horizon apex -->
-    <radialGradient id="burstLeft" cx="256" cy="256" r="225" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.88"/>
-      <stop offset="16%" stop-color="#93C5FD" stop-opacity="0.72"/>
-      <stop offset="42%" stop-color="#3B82F6" stop-opacity="0.42"/>
-      <stop offset="75%" stop-color="#1D4ED8" stop-opacity="0.1"/>
-      <stop offset="100%" stop-color="#13338F" stop-opacity="0"/>
-    </radialGradient>
-    <radialGradient id="burstRight" cx="266" cy="248" r="235" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="1"/>
-      <stop offset="18%" stop-color="#E0F2FE" stop-opacity="0.95"/>
-      <stop offset="44%" stop-color="#7DD3FC" stop-opacity="0.65"/>
-      <stop offset="76%" stop-color="#38BDF8" stop-opacity="0.18"/>
-      <stop offset="100%" stop-color="#0284C7" stop-opacity="0"/>
-    </radialGradient>
-
-    <!-- Lower horizon vault gradients (left deep midnight navy, right crisp executive royal blue) -->
-    <linearGradient id="baseLeft" x1="0" y1="0" x2="0.4" y2="1">
-      <stop offset="0%" stop-color="#091D59"/>
-      <stop offset="55%" stop-color="#0D2878"/>
-      <stop offset="100%" stop-color="#123494"/>
+    <linearGradient id="backLeafGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#3576F0"/>
+      <stop offset="100%" stop-color="#2563EB"/>
     </linearGradient>
-    <linearGradient id="baseRight" x1="0" y1="0" x2="0.6" y2="1">
-      <stop offset="0%" stop-color="#1A45C2"/>
-      <stop offset="55%" stop-color="#2563EB"/>
-      <stop offset="100%" stop-color="#1E4ED8"/>
-    </linearGradient>
-
-    <!-- Smooth curved luminous horizon arc -->
-    <linearGradient id="arcGrad" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0%" stop-color="#7DD3FC" stop-opacity="0.45"/>
-      <stop offset="28%" stop-color="#E0F2FE" stop-opacity="0.95"/>
-      <stop offset="50%" stop-color="#FFFFFF" stop-opacity="1"/>
-      <stop offset="72%" stop-color="#E0F2FE" stop-opacity="0.95"/>
-      <stop offset="100%" stop-color="#7DD3FC" stop-opacity="0.45"/>
-    </linearGradient>
-
-    <radialGradient id="apexSoftGlow" cx="256" cy="256" r="88" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.92"/>
-      <stop offset="38%" stop-color="#E0F2FE" stop-opacity="0.45"/>
-      <stop offset="100%" stop-color="#38BDF8" stop-opacity="0"/>
-    </radialGradient>
-
-    <linearGradient id="rimGrad" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#93C5FD" stop-opacity="0.5"/>
-      <stop offset="50%" stop-color="#38BDF8" stop-opacity="0.22"/>
-      <stop offset="100%" stop-color="#1E3A8A" stop-opacity="0.45"/>
+    <linearGradient id="midLeafGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#A5DEFC"/>
+      <stop offset="100%" stop-color="#84CCF8"/>
     </linearGradient>
   </defs>
 
-  <g clip-path="url(#squircleClip)">
-    <!-- Upper skies split cleanly on centerline -->
-    <rect x="0" y="0" width="256" height="512" fill="url(#skyLeft)"/>
-    <rect x="256" y="0" width="256" height="512" fill="url(#skyRight)"/>
+  <!-- Deep Midnight Navy Squircle -->
+  <rect x="12" y="12" width="488" height="488" rx="114" ry="114" fill="url(#bgSquircle)"/>
 
-    <!-- Radiant horizon glow bursts -->
-    <g clip-path="url(#leftHalf)">
-      <circle cx="256" cy="256" r="225" fill="url(#burstLeft)"/>
-    </g>
-    <g clip-path="url(#rightHalf)">
-      <circle cx="266" cy="248" r="235" fill="url(#burstRight)"/>
-    </g>
+  <!-- 1. Lower Stem Ribbon (P descender) + Crease Shadow -->
+  <path d="M 138,328 L 138,408 L 202,370 Q 220,359 220,338 L 220,320 Z" fill="url(#stemGrad)"/>
+  <path d="M 138,328 L 220,322 L 220,342 Z" fill="#14337A" fill-opacity="0.72"/>
 
-    <!-- Lower curved vault mass (split cleanly into left midnight sapphire & right royal cobalt) -->
-    <g clip-path="url(#leftHalf)">
-      <path d="M 0,294 Q 256,232 512,294 L 512,512 L 0,512 Z" fill="url(#baseLeft)"/>
-    </g>
-    <g clip-path="url(#rightHalf)">
-      <path d="M 0,294 Q 256,232 512,294 L 512,512 L 0,512 Z" fill="url(#baseRight)"/>
-    </g>
+  <!-- 2. Back Unfolding Layer (Royal Cobalt) -->
+  <path d="M 138,328 L 362,315 Q 386,313 386,289 L 386,208 Q 386,186 365,193 L 200,252 Z" fill="url(#backLeafGrad)"/>
 
-    <!-- Subtle vertical architectural crease line -->
-    <line x1="256" y1="0" x2="256" y2="512" stroke="#040D26" stroke-opacity="0.24" stroke-width="2"/>
+  <!-- 3. Middle Unfolding Layer (Sky Ice) -->
+  <path d="M 138,328 L 326,269 Q 350,261 350,236 L 350,158 Q 350,135 329,145 L 180,220 Z" fill="url(#midLeafGrad)"/>
 
-    <!-- Razor-sharp luminous horizon crescent arc -->
-    <path d="M 6,294 Q 256,222 506,294 Q 256,244 6,294 Z" fill="url(#arcGrad)"/>
-
-    <!-- Seamless feathered radial apex glow (zero hard edges) -->
-    <circle cx="256" cy="256" r="88" fill="url(#apexSoftGlow)"/>
-  </g>
-
-  <!-- Precision architectural glass rim -->
-  <rect x="13.5" y="13.5" width="485" height="485" rx="114.5" ry="114.5" fill="none" stroke="url(#rimGrad)" stroke-width="3"/>
+  <!-- 4. Front Primary Layer (Pure Crisp White) -->
+  <path d="M 138,328 L 138,214 Q 138,180 167,162 L 281,96 Q 304,83 304,110 L 304,214 Q 304,238 282,250 Z" fill="#FFFFFF"/>
 </svg>

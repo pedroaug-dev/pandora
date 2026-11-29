@@ -107,7 +107,7 @@ input, textarea, pre, code, .selectable {
   background: var(--text-muted);
 }
 
-/* Signature Pandora Horizon pure-blue gradient */
+/* Signature Pandora pure-blue gradient */
 .pandora-gradient {
   background: linear-gradient(135deg, #1d4ed8 0%, #2563eb 52%, #0ea5e9 100%);
 }
@@ -176,7 +176,7 @@ input, textarea, pre, code, .selectable {
   cursor: not-allowed;
 }
 
-/* Custom Pandora Horizon pure-blue switch-style checkboxes */
+/* Custom Pandora pure-blue switch-style checkboxes */
 input[type="checkbox"] {
   appearance: none;
   -webkit-appearance: none;
@@ -378,7 +378,7 @@ input[type="checkbox"]:disabled {
   color: var(--danger-text);
 }
 
-/* Executive Pandora Horizon Hero Surface */
+/* Executive Pandora Hero Surface */
 .hero-surface {
   background: linear-gradient(
     180deg,

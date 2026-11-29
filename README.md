@@ -72,4 +72,4 @@ cd src-tauri && cargo test --lib
 
 **Copyright © 2026 Pedro Augusto Guimarães Santos. Todos os direitos reservados.**
 
-Este software é proprietário e comercial, protegido pelos termos de [LICENSE](LICENSE). A marca nominativa **Pandora**, o emblema **Pandora Horizon** e toda a identidade visual contida em [`brand/`](brand/) são de propriedade exclusiva do titular — consulte [TRADEMARK.md](TRADEMARK.md).
+Este software é proprietário e comercial, protegido pelos termos de [LICENSE](LICENSE). A marca nominativa **Pandora**, seu logotipo oficial em camadas e toda a identidade visual contida em [`brand/`](brand/) são de propriedade exclusiva do titular — consulte [TRADEMARK.md](TRADEMARK.md).
