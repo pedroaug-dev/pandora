@@ -2,6 +2,15 @@
 
 Todas as mudanças relevantes do **Pandora** são documentadas neste arquivo seguindo o formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
+## [2.0.3] - 2026-11-28
+
+### Fixed
+- **Orientação e posição exata em PDFs rotacionados (`90°`, `180°` e `270°`) (`pdf_engine.rs`):**
+  - Corrigida a geração de assinaturas digitais (`/FT /Sig` Widget + `/AP /N` + co-assinaturas `/Stamp`), assinaturas visuais, overlays de edição/censura e marcas d'água/numeração de página em PDFs cujas páginas possuem `/Rotate` (`90°`, `180°` ou `270°`, inclusive herdado do nó `/Pages`).
+  - Agora as coordenadas visuais são transformadas pela matriz inversa da rotação da página e o stream de aparência contra-rotaciona o conteúdo automaticamente — garantindo que a assinatura apareça **sempre na posição certa e de cabeça para cima**, nunca invertida.
+
+---
+
 ## [2.0.2] - 2026-11-28
 
 ### Changed

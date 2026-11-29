@@ -239,6 +239,7 @@ mod tests {
                 bates_start: Some(1),
                 bates_digits: Some(5),
                 output_path: Some(stamped.to_string_lossy().to_string()),
+                ..Default::default()
             },
         )
         .unwrap();
