@@ -2,6 +2,15 @@
 
 Todas as mudanças relevantes do **Pandora** são documentadas neste arquivo seguindo o formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
+## [2.1.0] - 2026-11-29
+
+### Changed
+- **Novo logotipo definitivo do Pandora (Monograma "P" em três camadas vetoriais):**
+  - Substituídos todos os arquivos de marca, ícones do executável (`src-tauri/icons/icon.ico`, `32x32.png`, `64x64.png`, `128x128.png`, `128x128@2x.png`, `icon.png`), SVGs da aplicação (`public/pandora-logo.svg`, `public/pandora-logo-dark.svg`, `public/pandora-banner.svg`) e o Brand Kit para INPI (`brand/`) pelo novo símbolo vetorial definitivo do **Pandora** (três lâminas arredondadas em branco puro, azul-gelo e azul cobalto formando o monograma **"P"** sobre squircle azul-obsidiana `#081129`).
+  - Removidos integralmente quaisquer vestígios de identidades visuais anteriores no código-fonte, chaves de registro do Windows, scripts de build, `LICENSE`, `TRADEMARK.md`, `README.md` e documentação arquitetural.
+
+---
+
 ## [2.0.3] - 2026-11-28
 
 ### Fixed
