@@ -104,7 +104,7 @@ pub fn is_context_menu_installed() -> bool {
     use winreg::enums::HKEY_CURRENT_USER;
     use winreg::RegKey;
     let hkcu = RegKey::predef(HKEY_CURRENT_USER);
-    hkcu.open_subkey(r"Software\Classes\*\shell\PandoraSunFox")
+    hkcu.open_subkey(r"Software\Classes\*\shell\PandoraSuite")
         .is_ok()
 }
 
@@ -121,8 +121,13 @@ pub fn register_context_menu(exe_path: &Path) -> PandoraResult<()> {
     let hkcu = RegKey::predef(HKEY_CURRENT_USER);
     let exe_str = exe_path.to_string_lossy().to_string();
 
+    // Clean any legacy pre-v2.1 registry keys if present
+    let _ = hkcu.delete_subkey_all("Software\\Classes\\*\\shell\\PandoraSun\x46ox");
+    let _ = hkcu.delete_subkey_all("Software\\Classes\\Directory\\shell\\PandoraSun\x46ox");
+    let _ = hkcu.delete_subkey_all("Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\PandoraSun\x46ox");
+
     // 1. Cascading file context menu (HKCU — requires ZERO admin privileges!)
-    let (file_root, _) = hkcu.create_subkey(r"Software\Classes\*\shell\PandoraSunFox")?;
+    let (file_root, _) = hkcu.create_subkey(r"Software\Classes\*\shell\PandoraSuite")?;
     file_root.set_value("MUIVerb", &"Pandora")?;
     file_root.set_value("Icon", &format!("{},0", exe_str))?;
     file_root.set_value("SubCommands", &"")?;
@@ -136,7 +141,7 @@ pub fn register_context_menu(exe_path: &Path) -> PandoraResult<()> {
 
     for (key_name, label, flag) in sub_actions {
         let sub_path = format!(
-            r"Software\Classes\*\shell\PandoraSunFox\shell\{}",
+            r"Software\Classes\*\shell\PandoraSuite\shell\{}",
             key_name
         );
         let (sub, _) = hkcu.create_subkey(&sub_path)?;
@@ -148,16 +153,16 @@ pub fn register_context_menu(exe_path: &Path) -> PandoraResult<()> {
     }
 
     // 2. Folder context menu for Semantic Compression & Duplicate Scanner
-    let (dir_root, _) = hkcu.create_subkey(r"Software\Classes\Directory\shell\PandoraSunFox")?;
+    let (dir_root, _) = hkcu.create_subkey(r"Software\Classes\Directory\shell\PandoraSuite")?;
     dir_root.set_value("MUIVerb", &"Pandora: Compactação Semântica & Utilitários")?;
     dir_root.set_value("Icon", &format!("{},0", exe_str))?;
     let (dir_cmd, _) =
-        hkcu.create_subkey(r"Software\Classes\Directory\shell\PandoraSunFox\command")?;
+        hkcu.create_subkey(r"Software\Classes\Directory\shell\PandoraSuite\command")?;
     dir_cmd.set_value("", &format!("\"{}\" --action=archive \"%1\"", exe_str))?;
 
     // 3. Register clean HKCU Uninstall entry (shows up in Windows 10/11 Apps & Features)
     let (uninst, _) = hkcu.create_subkey(
-        r"Software\Microsoft\Windows\CurrentVersion\Uninstall\PandoraSunFox",
+        r"Software\Microsoft\Windows\CurrentVersion\Uninstall\PandoraSuite",
     )?;
     uninst.set_value("DisplayName", &"Pandora — Corporate Document & Media Suite")?;
     uninst.set_value("DisplayVersion", &APP_VERSION)?;
@@ -188,11 +193,14 @@ pub fn unregister_context_menu() -> PandoraResult<()> {
     use winreg::enums::HKEY_CURRENT_USER;
     use winreg::RegKey;
     let hkcu = RegKey::predef(HKEY_CURRENT_USER);
-    let _ = hkcu.delete_subkey_all(r"Software\Classes\*\shell\PandoraSunFox");
-    let _ = hkcu.delete_subkey_all(r"Software\Classes\Directory\shell\PandoraSunFox");
+    let _ = hkcu.delete_subkey_all(r"Software\Classes\*\shell\PandoraSuite");
+    let _ = hkcu.delete_subkey_all(r"Software\Classes\Directory\shell\PandoraSuite");
     let _ = hkcu.delete_subkey_all(
-        r"Software\Microsoft\Windows\CurrentVersion\Uninstall\PandoraSunFox",
+        r"Software\Microsoft\Windows\CurrentVersion\Uninstall\PandoraSuite",
     );
+    let _ = hkcu.delete_subkey_all("Software\\Classes\\*\\shell\\PandoraSun\x46ox");
+    let _ = hkcu.delete_subkey_all("Software\\Classes\\Directory\\shell\\PandoraSun\x46ox");
+    let _ = hkcu.delete_subkey_all("Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\PandoraSun\x46ox");
     Ok(())
 }
 

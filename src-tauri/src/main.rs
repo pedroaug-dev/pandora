@@ -159,7 +159,7 @@ mod win_bootstrap {
     /// Single-instance guard: if Pandora is already running, focus its existing window and return `true` so caller exits cleanly.
     pub fn focus_existing_instance_if_running() -> Option<isize> {
         unsafe {
-            let mutex_name = to_wide("Local\\PandoraSunFoxSingleInstance_v1");
+            let mutex_name = to_wide("Local\\PandoraSuiteSingleInstance_v2");
             let handle = CreateMutexW(null_mut(), 1, mutex_name.as_ptr());
             if handle != 0 && GetLastError() == ERROR_ALREADY_EXISTS {
                 let title = to_wide("Pandora");

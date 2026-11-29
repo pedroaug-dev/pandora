@@ -21,20 +21,20 @@ Todas as mudanças relevantes do **Pandora** são documentadas neste arquivo seg
 ## [2.0.1] - 2026-11-28
 
 ### Fixed
-- **Cores distintas nos ícones das categorias de ferramentas (`src/index.css`):** restaurada a diferenciação cromática imediata por grupo nos cards de ferramentas (**Organizar** laranja/coral, **Otimizar** verde esmeralda, **Para PDF** âmbar/dourado, **De PDF** azul celeste, **Editar** violeta e **Segurança** grafite), preservando toda a identidade visual do aplicativo no tema azul **Pandora Horizon**.
+- **Cores distintas nos ícones das categorias de ferramentas (`src/index.css`):** restaurada a diferenciação cromática imediata por grupo nos cards de ferramentas (**Organizar** laranja/coral, **Otimizar** verde esmeralda, **Para PDF** âmbar/dourado, **De PDF** azul celeste, **Editar** violeta e **Segurança** grafite), preservando toda a identidade visual do aplicativo no tema azul **Pandora**.
 
 ---
 
 ## [2.0.0] - 2026-11-28
 
-### Changed — Nova Identidade Corporativa **Pandora Horizon** & Proteção Proprietária
-- **Novo logotipo oficial "Pandora Horizon" (100% vetorial & multi-resolução):**
-  - Substituída integralmente a identidade anterior pela nova marca geométrica **Pandora Horizon** em espectro puro de azul (safira profundo → cobalto elétrico → ciano gelo → arco luminoso branco), com adaptação automática entre versão vibrante (**Modo Claro**) e versão Obsidiana (**Modo Escuro**) na barra lateral e no painel inicial.
+### Changed — Nova Identidade Corporativa **Pandora** & Proteção Proprietária
+- **Novo logotipo oficial "Pandora" (100% vetorial & multi-resolução):**
+  - Substituída integralmente a identidade anterior pela nova marca geométrica **Pandora** em espectro puro de azul (safira profundo → cobalto elétrico → ciano gelo → três lâminas vetoriais em camadas), com adaptação automática entre versão vibrante (**Modo Claro**) e versão Obsidiana (**Modo Escuro**) na barra lateral e no painel inicial.
   - Gerado o pacote completo de ícones nativos do aplicativo (`src-tauri/icons/icon.ico`, `32x32.png`, `64x64.png`, `128x128.png`, `128x128@2x.png`, `icon.png`) e o **Brand Kit oficial em `brand/`** pronto para registro formal no **INPI** (matrizes `.svg`, ícones `1024×1024 px` e banner horizontal `1200×360 px`).
 - **Migração completa do tema da interface para Azul Corporativo:**
-  - Todos os tokens CSS, botões primários, switches, abas ativas, bordas de foco, barras de progresso, controles interativos dos workspaces visuais, integrador do Windows Explorer e `README.md` migrados do laranja para a paleta corporativa azul **Pandora Horizon** (tanto no Modo Claro quanto no Modo Escuro Obsidiana `#070C18`).
+  - Todos os tokens CSS, botões primários, switches, abas ativas, bordas de foco, barras de progresso, controles interativos dos workspaces visuais, integrador do Windows Explorer e `README.md` migrados do laranja para a paleta corporativa azul **Pandora** (tanto no Modo Claro quanto no Modo Escuro Obsidiana `#070C18`).
 - **Licença Proprietária Comercial & Política de Marca (`LICENSE` + `TRADEMARK.md`):**
-  - Substituída a licença MIT pela licença **Proprietary Commercial Software License — All Rights Reserved** em nome de **Pedro Augusto Guimarães Santos**, acompanhada da política dedicada [TRADEMARK.md](TRADEMARK.md) protegendo a marca nominativa **Pandora**, o emblema **Pandora Horizon** e todos os ativos visuais, com metadados de copyright e publicador incorporados ao `package.json`, `Cargo.toml`, `tauri.conf.json` e ao binário Windows.
+  - Substituída a licença MIT pela licença **Proprietary Commercial Software License — All Rights Reserved** em nome de **Pedro Augusto Guimarães Santos**, acompanhada da política dedicada [TRADEMARK.md](TRADEMARK.md) protegendo a marca nominativa **Pandora**, o emblema **Pandora** e todos os ativos visuais, com metadados de copyright e publicador incorporados ao `package.json`, `Cargo.toml`, `tauri.conf.json` e ao binário Windows.
 
 ---
 
@@ -101,7 +101,7 @@ Todas as mudanças relevantes do **Pandora** são documentadas neste arquivo seg
 
 ### Added
 - **Marcas d'água com imagens, múltiplas caixas, páginas por caixa e Top 10 fontes (`VisualWatermarkPdfWorkspace` & `pdf_engine::stamp_pdf`):**
-  - **Marca d'água em imagem (PNG / JPG / WebP):** adicione logotipos, selos ou carimbos com fundo transparente, redimensionando proporcionalmente pelo semicírculo Sun Fox, girando pela alça superior, ajustando opacidade e escolhendo camada (**Atrás do texto** × **À frente de tudo**).
+  - **Marca d'água em imagem (PNG / JPG / WebP):** adicione logotipos, selos ou carimbos com fundo transparente, redimensionando proporcionalmente pelo semicírculo Pandora, girando pela alça superior, ajustando opacidade e escolhendo camada (**Atrás do texto** × **À frente de tudo**).
   - **Múltiplas caixas (adicionar e remover livremente):** botões **+ Texto** e **+ Imagem** permitem combinar várias marcas d'água no mesmo PDF, com lista clicável na barra lateral e remoção rápida tanto na lista quanto diretamente no canto superior direito da caixa selecionada na prévia.
   - **Páginas independentes por caixa + sincronização opcional:** ao clicar em cada marca d'água você define suas próprias páginas (**Todas**, **Somente pág. X**, **Ímpares**, **Pares**, **Específicas**), ou pode marcar **"Usar as mesmas páginas para todas as marcas"** para manter todas sincronizadas.
   - **Top 10 fontes mais usadas com fidelidade real no PDF:** **Arial**, **Calibri**, **Segoe UI**, **Times New Roman**, **Georgia**, **Verdana**, **Tahoma**, **Trebuchet MS**, **Garamond** e **Courier New** (com **Negrito**, **Itálico** e cor RGB livre), renderizadas em Hi-DPI transparente e deduplicadas por hash `blake3` no backend Rust para manter o PDF leve mesmo em documentos longos.
@@ -113,7 +113,7 @@ Todas as mudanças relevantes do **Pandora** são documentadas neste arquivo seg
 ### Added
 - **Estúdio interativo de Marca d'água em tempo real (`VisualWatermarkPdfWorkspace` & `pdf_engine::stamp_pdf`):**
   - **Atualização em tempo real (60fps) sobre a página do PDF:** qualquer alteração em texto (inclusive múltiplas linhas), posição, rotação, tamanho (`12 pt`–`180 pt`), opacidade (`5%`–`100%`), cor, fonte ou camada aparece instantaneamente na prévia em escala 1:1 com os pontos reais do PDF.
-  - **Edição direta dentro da pré-visualização:** arraste a marca d'água livremente para mover (com encaixe magnético no centro da página), gire pela alça circular superior (com atalho `Shift` de 15° em 15°) e redimensione o tamanho pela alça em **semicírculo Sun Fox** no canto inferior direito.
+  - **Edição direta dentro da pré-visualização:** arraste a marca d'água livremente para mover (com encaixe magnético no centro da página), gire pela alça circular superior (com atalho `Shift` de 15° em 15°) e redimensione o tamanho pela alça em **semicírculo Pandora** no canto inferior direito.
   - **Camada Atrás do texto × À frente de tudo:** alterna entre **Atrás do texto** (PDF `/BM /Multiply` + `mix-blend-mode: multiply` na prévia — mantém o texto escuro do PDF nítido por cima sem sumir em fundos brancos) e **À frente de tudo** (`/BM /Normal`).
   - **Cor e estilo da fonte personalizáveis:** paleta corporativa rápida + seletor livre de cor RGB (`<input type="color">`), 3 famílias tipográficas nativas PDF Base14 (**Helvetica**, **Times Serif**, **Courier Mono**) e estilos **Negrito** / **Itálico**, além de seleção de páginas (**Todas**, **Somente pág. X**, **Ímpares**, **Pares**, **Específicas**).
 
@@ -182,7 +182,7 @@ Todas as mudanças relevantes do **Pandora** são documentadas neste arquivo seg
 
 ### Changed
 - **Alça de redimensionamento em semicírculo (`VisualEditPdfWorkspace`):**
-  - Substituído o quadrado laranja no canto inferior direito das caixas selecionadas no **Editar PDF** por um **semicírculo** em degradê **Sun Fox** inclinado acompanhando o canto da caixa, com área de clique confortável e leve destaque no hover.
+  - Substituído o quadrado laranja no canto inferior direito das caixas selecionadas no **Editar PDF** por um **semicírculo** em degradê **Pandora** inclinado acompanhando o canto da caixa, com área de clique confortável e leve destaque no hover.
 
 ---
 
@@ -233,8 +233,8 @@ Todas as mudanças relevantes do **Pandora** são documentadas neste arquivo seg
 ## [1.2.1] - 2026-11-28
 
 ### Changed
-- **Checkboxes personalizados em degradê Sun Fox (`src/index.css`):**
-  - Substituído o checkbox nativo do navegador (com o "V" padrão) por um controle switch/pill personalizado em toda a aplicação, usando o mesmo degradê **Sun Fox** (`#ffb830 → #ff7a18 → #e6481e`) dos botões principais, animação suave de transição, suporte a Light/Dark Mode, anel de foco acessível e variante carmesim para ações destrutivas (exclusão de duplicados).
+- **Checkboxes personalizados em degradê Pandora (`src/index.css`):**
+  - Substituído o checkbox nativo do navegador (com o "V" padrão) por um controle switch/pill personalizado em toda a aplicação, usando o mesmo degradê **Pandora** (`#ffb830 → #ff7a18 → #e6481e`) dos botões principais, animação suave de transição, suporte a Light/Dark Mode, anel de foco acessível e variante carmesim para ações destrutivas (exclusão de duplicados).
 
 ---
 
@@ -290,7 +290,7 @@ Todas as mudanças relevantes do **Pandora** são documentadas neste arquivo seg
 ## [0.9.0] - 2026-11-26
 
 ### Added
-- Interface desktop completa em React 19 + Tailwind CSS v4 com identidade visual **Raposa do Sol (Sun Fox)**, Light Mode corporativo padrão + Dark Mode WCAG AA+.
+- Interface desktop completa em React 19 + Tailwind CSS v4 com identidade visual **Pandora**, Light Mode corporativo padrão + Dark Mode WCAG AA+.
 - Suíte visual de 31 ferramentas PDF, Command Palette (`Ctrl+K`), Smart Global Dropzone e telemetria real de economia de espaço.
 - Módulos completos: Dashboard, Compactação, Imagens, Vídeo/Áudio, Utilitários/OCR, Receitas 1-Clique e Central Pendrive ↔ PC.
 
@@ -309,4 +309,4 @@ Todas as mudanças relevantes do **Pandora** são documentadas neste arquivo seg
 
 ### Added
 - Bootstrap inicial do projeto Tauri v2 + React 19 + TypeScript 5.8 + Vite 6 + Tailwind CSS v4.
-- Identidade visual Sun Fox, ícones multi-resolução Windows, arquitetura documentada (`docs/ARCHITECTURE.md`) e pipelines GitHub Actions CI/CD.
+- Identidade visual Pandora, ícones multi-resolução Windows, arquitetura documentada (`docs/ARCHITECTURE.md`) e pipelines GitHub Actions CI/CD.
