@@ -394,7 +394,7 @@ mod tests {
         assert_eq!(dups.total_wasted_bytes, 4096);
 
         // QR Code
-        let qr = generate_qr_code("https://pandora.sunfox.local", Some(&dir.join("qr.png"))).unwrap();
+        let qr = generate_qr_code("https://pandora.suite.local", Some(&dir.join("qr.png"))).unwrap();
         assert!(qr.svg.contains("<svg"));
         assert!(dir.join("qr.png").exists());
 
@@ -492,7 +492,7 @@ mod tests {
 
         // Protect & Unlock pure-Rust round-trip!
         let locked = dir.join("locked.pdf");
-        crate::engines::pdf_engine::protect_or_unlock_pdf(p2, "protect", "sunfox2026", Some(&locked), &rt)
+        crate::engines::pdf_engine::protect_or_unlock_pdf(p2, "protect", "pandora2026", Some(&locked), &rt)
             .expect("protect_pdf");
         let locked_info = inspect_pdf(&locked).expect("inspect locked");
         assert!(locked_info.encrypted);
@@ -500,7 +500,7 @@ mod tests {
         assert!(crate::engines::pdf_engine::protect_or_unlock_pdf(&locked, "unlock", "wrongpass", None, &rt).is_err());
         // Right password must succeed
         let unlocked = dir.join("unlocked.pdf");
-        crate::engines::pdf_engine::protect_or_unlock_pdf(&locked, "unlock", "sunfox2026", Some(&unlocked), &rt)
+        crate::engines::pdf_engine::protect_or_unlock_pdf(&locked, "unlock", "pandora2026", Some(&unlocked), &rt)
             .expect("unlock_pdf");
         let unlocked_info = inspect_pdf(&unlocked).expect("inspect unlocked");
         assert!(!unlocked_info.encrypted);

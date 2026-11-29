@@ -1,6 +1,6 @@
-<#
+﻿<#
 .SYNOPSIS
-    Empacota o Pandora (Sun Fox Suite) em uma pasta 100% portátil pronta para pendrive USB (Windows 10 & 11 x64).
+    Empacota o Pandora (Corporate Document & Media Suite) em uma pasta 100% portátil pronta para pendrive USB (Windows 10 & 11 x64).
 .EXAMPLE
     .\scripts\build-portable-usb.ps1
     .\scripts\build-portable-usb.ps1 -CopyToDrive "E:"
@@ -18,7 +18,7 @@ Push-Location $root
 npm run build
 Pop-Location
 
-Write-Host "=== [2/3] Compilando Binário Nativo Windows x64 (Pandora.exe offline + ícone Raposa do Sol) ===" -ForegroundColor Yellow
+Write-Host "=== [2/3] Compilando Binário Nativo Windows x64 (Pandora.exe offline) ===" -ForegroundColor Yellow
 Push-Location (Join-Path $root 'src-tauri')
 cargo build --release --features custom-protocol
 Pop-Location
@@ -43,7 +43,7 @@ if (Test-Path $localEngines) {
 
 $readme = @"
 ============================================================
-  PANDORA v1.0.0 — SUN FOX PORTABLE SUITE (Windows 10 & 11)
+  PANDORA — CORPORATE DOCUMENT & MEDIA SUITE (Windows 10 & 11)
 ============================================================
 
 COMO USAR NO PENDRIVE (ZERO RASTROS):
@@ -52,8 +52,8 @@ COMO USAR NO PENDRIVE (ZERO RASTROS):
 
 COMO INSTALAR EM OUTRO COMPUTADOR (OFFLINE, SEM ADMIN):
   1. Abra Pandora.exe do pendrive.
-  2. Vá na aba "Pendrive & PC" e clique em "Instalar neste PC Agora".
-  3. Isso instala em %LOCALAPPDATA%\Pandora, cria atalhos com a Raposa do Sol
+  2. Vá na aba "Pendrive e PC" e clique em "Instalar no PC".
+  3. Isso instala em %LOCALAPPDATA%\Pandora, cria atalhos do Pandora
      e ativa o menu do Botão Direito no Windows Explorer!
 
 MOTORES PORTÁTEIS OPCIONAIS (pasta .\engines\):

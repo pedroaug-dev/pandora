@@ -1,6 +1,6 @@
 # Pandora — Arquitetura Senior (Windows 10 & 11 Portable All-in-One)
 
-> **Codinome:** Pandora (Ícone: *Raposa do Sol / Sun Fox*)  
+> **Produto:** Pandora — Corporate Document & Media Suite  
 > **Alvo:** Windows 10 (1903+) & Windows 11 (x64)  
 > **Modos de Execução:** 100% Portátil via Pendrive (Zero-Footprint) + Instalador Offline 1-Clique no PC (Sem Admin) + Atualizador Pendrive → PC
 
@@ -27,7 +27,7 @@ O **Pandora** foi projetado para substituir uma pilha inteira de softwares pagos
 
 ```text
 Pandora/
-├── Pandora.exe                  # Executável nativo x64 com ícone Raposa do Sol embutido
+├── Pandora.exe                  # Executável nativo x64 com ícone oficial Pandora embutido
 ├── portable.flag                # Força modo 100% portátil (sem tocar no Registro ou AppData)
 ├── engines/                     # Motores portáteis opcionais/incluídos (auto-detectados)
 │   ├── ffmpeg.exe               # Vídeo/Áudio, GPU NVENC/QSV/AMF, 2-Pass Target MB, Lossless Cut
@@ -110,7 +110,7 @@ src-tauri/src/
 
 ---
 
-## 5. Identidade Visual — "Raposa do Sol" (Sun Fox)
+## 5. Identidade Visual Corporativa — Pandora
 
-- **Paleta:** Obsidian Dark (`#0E0C12`, `#16131D`, `#211D2B`) combinada com acentos quentes da Raposa do Sol: **Solar Gold** (`#FFB830`), **Sunset Amber** (`#FF7A18`) e **Fox Crimson** (`#E6481E`), com suporte a alternância Dark/Light limpa estilo Windows 11 Mica/Fluent.
-- **Ícone:** Rosto simétrico geométrico da Raposa do Sol em alta definição, empacotado em `icon.ico` multi-resolução (`16, 24, 32, 48, 64, 128, 256 px`) no executável Windows e nos atalhos criados pelo instalador.
+- **Paleta:** Azul Obsidiana (`#081129`), Azul Cobalto (`#2563EB`), Azul Gelo (`#84CCF8`) e Branco Arquitetônico (`#FFFFFF` / `#F4F7FB`), com alternância limpa entre Modo Claro e Modo Escuro.
+- **Ícone:** Monograma vetorial **"P"** formado por três lâminas arredondadas que se desdobram em leque sobre squircle azul-obsidiana, empacotado em `icon.ico` multi-resolução (`16, 24, 32, 48, 64, 128, 256 px`) no executável Windows e nos atalhos criados pelo instalador.
