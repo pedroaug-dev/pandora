@@ -2,6 +2,33 @@
 
 Todas as mudanças relevantes do **Pandora** são documentadas neste arquivo seguindo o formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
+## [2.2.0] - 2026-12-02
+
+### Added
+- **Validador Criptográfico de Assinaturas Digitais (`Validar Assinaturas` + auditoria inline no `Assinar PDF`):**
+  - Nova ferramenta dedicada `VisualVerifyPdfWorkspace` e comando Rust `pdf_verify_signatures` que auditam assinaturas **visíveis e invisíveis** diretamente nos objetos `/Type /Sig`, validando matematicamente o `/ByteRange` + PKCS#7/CMS (`SignedCms.CheckSignature`), atributo `PAdES-B-B` (`SigningCertificateV2`), algoritmo de digest (`SHA-256`/`384`/`512`), cadeia X.509 confiável no Windows/ICP-Brasil, bloqueios `DocMDP`/`FieldMDP` e hash `SHA-256` completo do documento, com detecção imediata de adulteração de 1 único byte.
+- **Assinatura Digital Invisível (ISO 32000-1 §12.7.4.5):**
+  - Novo modo `Invisível` em `Assinar PDF` (`Auto` | `Livre` | `Invisível`) que grava a assinatura criptográfica PAdES/PKCS#7 sem inserir marca visual na página (`/Rect [0 0 0 0]`, flag `Hidden | Locked`, sem `/AP`), com suporte a co-assinaturas incrementais, bloqueio pós-assinatura e metadados de Motivo/Localização.
+- **Lupa de Ampliação (`2,4×`, somente ícone) e Zoom HD até `250%` em todos os visualizadores PDF (`PdfZoomLoupe`):**
+  - Novo componente reutilizável com botão de lupa minimalista (apenas ícone) e controle de zoom `75%–250%` aplicado em `AdobePdfScrollViewer` (lente `<canvas>` em 60 FPS), `VisualRotatePdfWorkspace` (modo Ampliado HD + Grade mais alta), `VisualSignPdfWorkspace`, `VisualEditPdfWorkspace`, `VisualRedactPdfWorkspace` e `VisualWatermarkPdfWorkspace`.
+- **Componente de Dropdown Nativo do Design System (`PandoraSelect`):**
+  - Substituídos todos os 18 `<select>` nativos do Windows em todo o aplicativo por menus flutuantes (`Portal`) com tema Claro/Escuro, navegação por teclado, grupos de opções e prévia real das famílias tipográficas.
+
+### Changed
+- **Assinador PDF no padrão compacto gov.br & modal refinado (`VisualSignPdfWorkspace`):**
+  - Dimensões padrão do selo ajustadas de `216×66 pt` (`7,62×2,33 cm`) para **`170×52 pt` (`6,00×1,83 cm`, padrão gov.br)**, comportando até 3 co-assinaturas lado a lado no rodapé A4 com ~457 DPI efetivos.
+  - Removida a mensagem redundante no modal de aparência e centralizada a opção `Salvar como padrão para este certificado` exclusivamente no modal com ativação/desativação bidirecional real.
+- **Bloqueio pós-assinatura ISO 32000-1 endurecido e aplicado ativamente (`pdf_engine.rs`):**
+  - Conformidade estrita com ISO 32000-1 Table 253 (`/Data <Catalog>`, `/DigestMethod /SHA256`, `/Prop_Build`, `/Extensions /ADBE` nível 3, separação limpa entre certificação `DocMDP P=1` na 1ª assinatura e `FieldMDP All / SigFieldLock P=1` em co-assinaturas, `/Ff 1` ReadOnly em todos os campos AcroForm e `/F 196` nas anotações) + rejeição ativa de edições e novas assinaturas em PDFs bloqueados no backend e na UI.
+
+### Fixed
+- **HTML para PDF (`office.rs` + `commands/mod.rs` + `PdfStudioView`):**
+  - Corrigido o conflito silencioso quando o Microsoft Edge já estava aberto usando `--user-data-dir` temporário isolado por conversão, adicionado percent-encoding RFC-3986 em caminhos `file:///` com espaços/acentos/`#`, normalização automática de URLs sem `https://`, validação real de cabeçalho `%PDF-` e fallback automático Edge → Chrome → Brave.
+- **Estúdio de Marca d'Água (`VisualWatermarkPdfWorkspace`):**
+  - Corrigido o encolhimento inexplicável de marcas d'água de imagem ao arrastá-las para a borda direita da página (evitando *shrink-to-fit* + `max-width: 100%` do Preflight) e refinado o seletor cromático personalizado para contraste nítido nos modos Claro e Escuro.
+
+---
+
 ## [2.1.0] - 2026-11-29
 
 ### Changed
