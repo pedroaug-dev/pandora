@@ -43,6 +43,62 @@ pub struct PdfInspectResult {
     pub creator: Option<String>,
     pub producer: Option<String>,
     pub pages: Vec<PdfPageInfo>,
+    pub signature_count: usize,
+    pub signature_locked: bool,
+    pub locked_by: Option<String>,
+    pub lock_policy: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PdfSignatureVerificationEntry {
+    pub index: usize,
+    pub field_name: String,
+    pub is_invisible: bool,
+    pub page_number: Option<u32>,
+    pub signer_name: String,
+    pub subject_dn: String,
+    pub issuer_cn: String,
+    pub serial_number: String,
+    pub thumbprint_sha256: String,
+    pub valid_from: String,
+    pub valid_to: String,
+    pub signed_at: Option<String>,
+    pub reason: Option<String>,
+    pub location: Option<String>,
+    pub sub_filter: String,
+    pub digest_algorithm: String,
+    pub is_pades_scv2: bool,
+    pub chain_count: usize,
+    pub crypto_valid: bool,
+    pub covers_whole_document: bool,
+    pub modified_after_signing: bool,
+    pub doc_mdp_level: Option<i64>,
+    pub field_mdp_all: bool,
+    pub locks_document: bool,
+    pub cert_trusted_by_os: bool,
+    pub cert_chain_status: String,
+    pub status: String, // "valid" | "valid_untrusted_ca" | "tampered" | "invalid"
+    pub status_summary: String,
+    pub byte_range: [usize; 4],
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PdfVerifySignaturesResult {
+    pub path: String,
+    pub name: String,
+    pub file_size: u64,
+    pub sha256_file: String,
+    pub total_signatures: usize,
+    pub visible_count: usize,
+    pub invisible_count: usize,
+    pub valid_crypto_count: usize,
+    pub tampered_count: usize,
+    pub is_locked: bool,
+    pub locked_by: Option<String>,
+    pub lock_policy: Option<String>,
+    pub overall_status: String, // "valid" | "valid_untrusted_ca" | "tampered" | "unsigned"
+    pub overall_summary: String,
+    pub signatures: Vec<PdfSignatureVerificationEntry>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -445,6 +501,8 @@ pub fn inspect_pdf(path: &Path) -> PandoraResult<PdfInspectResult> {
         })
         .collect();
 
+    let lock_info = inspect_pdf_signature_lock(&doc);
+
     Ok(PdfInspectResult {
         path: path.to_string_lossy().to_string(),
         name: path
@@ -462,6 +520,10 @@ pub fn inspect_pdf(path: &Path) -> PandoraResult<PdfInspectResult> {
         creator: read_info_str(&doc, b"Creator"),
         producer: read_info_str(&doc, b"Producer"),
         pages,
+        signature_count: lock_info.signature_count,
+        signature_locked: lock_info.is_locked,
+        locked_by: lock_info.locked_by,
+        lock_policy: lock_info.lock_policy,
     })
 }
 
@@ -983,6 +1045,7 @@ pub fn organize_pdf(
     let started = Instant::now();
     let input_bytes = fs::metadata(input_path)?.len();
     let doc = load_pdf_tolerant(input_path)?;
+    ensure_pdf_not_signature_locked(&doc)?;
     let mut out = build_subset_pdf(&doc, specs)?;
 
     let target = output_path
@@ -1069,6 +1132,7 @@ pub fn remove_pages_pdf(
     let started = Instant::now();
     let input_bytes = fs::metadata(input_path)?.len();
     let doc = load_pdf_tolerant(input_path)?;
+    ensure_pdf_not_signature_locked(&doc)?;
     let total = doc.get_pages().len() as u32;
     let groups = parse_page_ranges(pages_expr, total)?;
     let to_remove: HashSet<u32> = groups.into_iter().flatten().collect();
@@ -1117,6 +1181,7 @@ pub fn extract_pages_pdf(
     let started = Instant::now();
     let input_bytes = fs::metadata(input_path)?.len();
     let doc = load_pdf_tolerant(input_path)?;
+    ensure_pdf_not_signature_locked(&doc)?;
     let total = doc.get_pages().len() as u32;
     let selected: Vec<u32> = parse_page_ranges(pages_expr, total)?
         .into_iter()
@@ -1200,6 +1265,7 @@ pub fn rotate_pdfs(
         let p = Path::new(raw);
         input_bytes += fs::metadata(p)?.len();
         let mut doc = load_pdf_tolerant(p)?;
+        ensure_pdf_not_signature_locked(&doc)?;
         let pages = doc.get_pages();
         let total = pages.len() as u32;
         let target_set: Option<HashSet<u32>> = match page_ranges.filter(|s| !s.trim().is_empty()) {
@@ -1255,6 +1321,7 @@ pub fn crop_pdf(input_path: &Path, opts: &PdfCropOptions) -> PandoraResult<JobTe
     let started = Instant::now();
     let input_bytes = fs::metadata(input_path)?.len();
     let mut doc = load_pdf_tolerant(input_path)?;
+    ensure_pdf_not_signature_locked(&doc)?;
     let pages = doc.get_pages();
     let total = pages.len() as u32;
 
@@ -3678,6 +3745,7 @@ pub fn fill_pdf_forms(
     let started = Instant::now();
     let input_bytes = fs::metadata(input_path)?.len();
     let mut doc = load_pdf_tolerant(input_path)?;
+    ensure_pdf_not_signature_locked(&doc)?;
     let lookup: BTreeMap<&str, &str> = values
         .iter()
         .map(|i| (i.name.as_str(), i.value.as_str()))
@@ -3934,6 +4002,7 @@ pub fn stamp_pdf(input_path: &Path, opts: &PdfStampOptions) -> PandoraResult<Job
     let started = Instant::now();
     let input_bytes = fs::metadata(input_path)?.len();
     let mut doc = load_pdf_tolerant(input_path)?;
+    ensure_pdf_not_signature_locked(&doc)?;
 
     let wm_bold = opts.watermark_bold.unwrap_or(true);
     let wm_italic = opts.watermark_italic.unwrap_or(false);
@@ -4707,6 +4776,7 @@ pub fn annotate_pdf(
     let started = Instant::now();
     let input_bytes = fs::metadata(input_path)?.len();
     let mut doc = load_pdf_tolerant(input_path)?;
+    ensure_pdf_not_signature_locked(&doc)?;
     apply_visual_overlays_to_doc(&mut doc, overlays)?;
 
     let out_path = output_path
@@ -5375,6 +5445,232 @@ fn has_existing_digital_signature(doc: &Document) -> bool {
     })
 }
 
+#[derive(Debug, Clone, Default)]
+struct PdfSignatureLockInfo {
+    signature_count: usize,
+    is_locked: bool,
+    locked_by: Option<String>,
+    lock_policy: Option<String>,
+}
+
+fn decode_pdf_text_bytes(bytes: &[u8]) -> String {
+    if bytes.len() >= 2 && bytes[0] == 0xFE && bytes[1] == 0xFF {
+        let units: Vec<u16> = bytes[2..]
+            .chunks_exact(2)
+            .map(|c| u16::from_be_bytes([c[0], c[1]]))
+            .collect();
+        return String::from_utf16_lossy(&units).trim().to_string();
+    }
+    if let Ok(utf8) = std::str::from_utf8(bytes) {
+        return utf8.trim().to_string();
+    }
+    // WinAnsi / Windows-1252 fallback
+    let (decoded, _, _) = encoding_rs::WINDOWS_1252.decode(bytes);
+    decoded.trim().to_string()
+}
+
+fn resolve_pdf_dict<'a>(doc: &'a Document, obj: &'a Object) -> Option<&'a Dictionary> {
+    match obj {
+        Object::Dictionary(d) => Some(d),
+        Object::Reference(id) => doc.get_dictionary(*id).ok(),
+        _ => None,
+    }
+}
+
+fn resolve_pdf_array<'a>(doc: &'a Document, obj: &'a Object) -> Option<&'a Vec<Object>> {
+    match obj {
+        Object::Array(a) => Some(a),
+        Object::Reference(id) => doc.get_object(*id).ok().and_then(|o| o.as_array().ok()),
+        _ => None,
+    }
+}
+
+fn read_sig_signer_name(sig_dict: &Dictionary) -> Option<String> {
+    sig_dict
+        .get(b"Name")
+        .ok()
+        .and_then(|o| o.as_str().ok())
+        .map(decode_pdf_text_bytes)
+        .filter(|s| !s.is_empty())
+}
+
+/// Inspects a PDF for ISO 32000-1 / PDF 2.0 cryptographic signature locks:
+/// - `/Catalog /Perms /DocMDP` with `/P 1` (Certified — no changes permitted)
+/// - `/Type /Sig` `/Reference` entries with `/TransformMethod /DocMDP` (`/P 1`) or `/FieldMDP` (`/Action /All`)
+/// - Signed `/FT /Sig` widgets with `/Lock << /Type /SigFieldLock /Action /All >>` or `/P 1`
+fn inspect_pdf_signature_lock(doc: &Document) -> PdfSignatureLockInfo {
+    let mut info = PdfSignatureLockInfo::default();
+    let mut counted_sig_ids: HashSet<ObjectId> = HashSet::new();
+
+    for (&id, obj) in &doc.objects {
+        let Ok(dict) = obj.as_dict() else {
+            continue;
+        };
+        let is_sig = dict
+            .get(b"Type")
+            .ok()
+            .and_then(|o| o.as_name().ok())
+            .map(|n| n == b"Sig")
+            .unwrap_or(false)
+            || (dict.has(b"ByteRange") && dict.has(b"Contents"));
+
+        if is_sig {
+            counted_sig_ids.insert(id);
+            let signer = read_sig_signer_name(dict);
+
+            if let Ok(refs_obj) = dict.get(b"Reference") {
+                if let Some(refs_arr) = resolve_pdf_array(doc, refs_obj) {
+                    for r_obj in refs_arr {
+                        let Some(r_dict) = resolve_pdf_dict(doc, r_obj) else {
+                            continue;
+                        };
+                        let method = r_dict
+                            .get(b"TransformMethod")
+                            .ok()
+                            .and_then(|o| o.as_name().ok());
+                        let params = r_dict
+                            .get(b"TransformParams")
+                            .ok()
+                            .and_then(|o| resolve_pdf_dict(doc, o));
+
+                        match method {
+                            Some(b"DocMDP") => {
+                                // ISO 32000-1 §12.8.2.2: P=1 means NO changes permitted; default if omitted is 2
+                                let p_val = params
+                                    .and_then(|p| p.get(b"P").ok())
+                                    .and_then(|o| o.as_i64().ok())
+                                    .unwrap_or(2);
+                                if p_val == 1 {
+                                    info.is_locked = true;
+                                    info.locked_by = signer.clone().or(info.locked_by);
+                                    info.lock_policy = Some(
+                                        "ISO 32000-1 DocMDP P=1 (Certificado — nenhuma alteração permitida)".into(),
+                                    );
+                                }
+                            }
+                            Some(b"FieldMDP") => {
+                                let action = params
+                                    .and_then(|p| p.get(b"Action").ok())
+                                    .and_then(|o| o.as_name().ok());
+                                if action == Some(b"All") {
+                                    info.is_locked = true;
+                                    info.locked_by = signer.clone().or(info.locked_by);
+                                    if info.lock_policy.is_none() {
+                                        info.lock_policy = Some(
+                                            "ISO 32000-1 FieldMDP All (Bloqueado após assinatura — nenhuma alteração permitida)".into(),
+                                        );
+                                    }
+                                }
+                            }
+                            _ => {}
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Also inspect signed `/FT /Sig` widgets carrying `/Lock << /Type /SigFieldLock ... >>`
+    for obj in doc.objects.values() {
+        let Ok(dict) = obj.as_dict() else {
+            continue;
+        };
+        let is_signed_widget = dict
+            .get(b"FT")
+            .ok()
+            .and_then(|o| o.as_name().ok())
+            .map(|n| n == b"Sig")
+            .unwrap_or(false)
+            && dict.has(b"V");
+
+        if is_signed_widget {
+            if let Ok(lock_obj) = dict.get(b"Lock") {
+                if let Some(lock_dict) = resolve_pdf_dict(doc, lock_obj) {
+                    let action = lock_dict
+                        .get(b"Action")
+                        .ok()
+                        .and_then(|o| o.as_name().ok());
+                    let p_val = lock_dict.get(b"P").ok().and_then(|o| o.as_i64().ok());
+                    if action == Some(b"All") || p_val == Some(1) {
+                        let signer = dict
+                            .get(b"V")
+                            .ok()
+                            .and_then(|v| resolve_pdf_dict(doc, v))
+                            .and_then(read_sig_signer_name);
+                        info.is_locked = true;
+                        info.locked_by = signer.or(info.locked_by);
+                        if info.lock_policy.is_none() {
+                            info.lock_policy = Some(
+                                "ISO 32000-2 SigFieldLock All / P=1 (Documento bloqueado pelo signatário)".into(),
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Check `/Catalog /Perms /DocMDP` indirect certification link
+    if let Ok(cat_id) = doc.trailer.get(b"Root").and_then(|o| o.as_reference()) {
+        if let Ok(cat) = doc.get_dictionary(cat_id) {
+            if let Ok(perms_obj) = cat.get(b"Perms") {
+                if let Some(perms_dict) = resolve_pdf_dict(doc, perms_obj) {
+                    if let Ok(docmdp_obj) = perms_dict.get(b"DocMDP") {
+                        if let Some(sig_dict) = resolve_pdf_dict(doc, docmdp_obj) {
+                            let signer = read_sig_signer_name(sig_dict);
+                            let p_val = sig_dict
+                                .get(b"Reference")
+                                .ok()
+                                .and_then(|r| resolve_pdf_array(doc, r))
+                                .and_then(|arr| {
+                                    arr.iter().find_map(|item| {
+                                        let rd = resolve_pdf_dict(doc, item)?;
+                                        if rd.get(b"TransformMethod").ok()?.as_name().ok()? == b"DocMDP" {
+                                            let tp = resolve_pdf_dict(doc, rd.get(b"TransformParams").ok()?)?;
+                                            tp.get(b"P").ok()?.as_i64().ok()
+                                        } else {
+                                            None
+                                        }
+                                    })
+                                })
+                                .unwrap_or(2);
+                            if p_val == 1 {
+                                info.is_locked = true;
+                                info.locked_by = signer.or(info.locked_by);
+                                info.lock_policy = Some(
+                                    "ISO 32000-1 DocMDP P=1 (Certificado — nenhuma alteração permitida)".into(),
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    info.signature_count = counted_sig_ids.len();
+    info
+}
+
+fn ensure_pdf_not_signature_locked(doc: &Document) -> PandoraResult<()> {
+    let lock = inspect_pdf_signature_lock(doc);
+    if lock.is_locked {
+        let who = lock
+            .locked_by
+            .as_deref()
+            .unwrap_or("signatário anterior");
+        let policy = lock
+            .lock_policy
+            .as_deref()
+            .unwrap_or("ISO 32000-1 DocMDP P=1 / FieldMDP All");
+        return Err(PandoraError::Pdf(format!(
+            "Documento bloqueado por assinatura digital de {} ({}). Nenhuma nova assinatura ou alteração é permitida sem invalidar o selo criptográfico.",
+            who, policy
+        )));
+    }
+    Ok(())
+}
+
 /// Finds the byte offset declared by the last `startxref` marker in raw PDF bytes.
 fn find_last_startxref(pdf_bytes: &[u8]) -> Option<usize> {
     let tail_start = pdf_bytes.len().saturating_sub(2048);
@@ -5588,9 +5884,12 @@ fn append_page_annotation(
 
 /// Safely registers a signature widget in `/Catalog /AcroForm /Fields` with `/SigFlags 3`,
 /// preserving all pre-existing form fields and prior digital signatures.
+/// When `lock_document` is true, marks every existing AcroForm field as ReadOnly (`/Ff |= 1`)
+/// so viewers actively lock all interactive fields across the PDF.
 fn append_acroform_sig_field(
     doc: &mut Document,
     widget_id: ObjectId,
+    lock_document: bool,
     dirty_ids: &mut BTreeSet<ObjectId>,
 ) {
     let Ok(cat_id) = doc.trailer.get(b"Root").and_then(|o| o.as_reference()) else {
@@ -5628,9 +5927,17 @@ fn append_acroform_sig_field(
         .and_then(|a| a.get(b"Fields").ok())
         .cloned();
 
+    let mut prior_field_ids: Vec<ObjectId> = Vec::new();
     match existing_fields {
         Some(Object::Reference(fields_id)) => {
             if let Ok(Object::Array(arr)) = doc.get_object_mut(fields_id) {
+                if lock_document {
+                    for item in arr.iter() {
+                        if let Ok(fid) = item.as_reference() {
+                            prior_field_ids.push(fid);
+                        }
+                    }
+                }
                 arr.push(Object::Reference(widget_id));
                 dirty_ids.insert(fields_id);
             } else if let Ok(acro) = doc.get_dictionary_mut(acro_id) {
@@ -5638,6 +5945,13 @@ fn append_acroform_sig_field(
             }
         }
         Some(Object::Array(mut arr)) => {
+            if lock_document {
+                for item in &arr {
+                    if let Ok(fid) = item.as_reference() {
+                        prior_field_ids.push(fid);
+                    }
+                }
+            }
             arr.push(Object::Reference(widget_id));
             if let Ok(acro) = doc.get_dictionary_mut(acro_id) {
                 acro.set("Fields", Object::Array(arr));
@@ -5650,8 +5964,23 @@ fn append_acroform_sig_field(
         }
     }
 
+    if lock_document {
+        for fid in prior_field_ids {
+            if let Ok(fdict) = doc.get_dictionary_mut(fid) {
+                let prev_ff = fdict.get(b"Ff").ok().and_then(|o| o.as_i64().ok()).unwrap_or(0);
+                if (prev_ff & 1) == 0 {
+                    fdict.set("Ff", prev_ff | 1i64);
+                    dirty_ids.insert(fid);
+                }
+            }
+        }
+    }
+
     if let Ok(acro) = doc.get_dictionary_mut(acro_id) {
         acro.set("SigFlags", 3i64);
+        if lock_document {
+            acro.set("NeedAppearances", false);
+        }
     }
     dirty_ids.insert(acro_id);
 }
@@ -5824,6 +6153,7 @@ fn embed_pdf_pkcs7_signature(
     // Apply any EXTRA overlays (pages 2..N) without modifying /Contents when preserving prior signatures
     if overlays.len() > 1 {
         if incremental_ctx.is_some() {
+            let stamp_flags: i64 = if lock_document { 196 } else { 4 }; // Print | ReadOnly | Locked when locked
             for ov in &overlays[1..] {
                 let Some(&pid) = pages.get(&ov.page_number) else {
                     continue;
@@ -5836,7 +6166,7 @@ fn embed_pdf_pkcs7_signature(
                         "Type" => "Annot",
                         "Subtype" => "Stamp",
                         "Rect" => Object::Array(vec![x1.into(), y1.into(), x2.into(), y2.into()]),
-                        "F" => 4i64,
+                        "F" => stamp_flags,
                         "P" => Object::Reference(pid),
                         "AP" => dictionary! { "N" => Object::Reference(ap_id) },
                         "Contents" => Object::string_literal(encode_pdf_winansi(&cert_info.subject_cn)),
@@ -5849,6 +6179,13 @@ fn embed_pdf_pkcs7_signature(
         }
     }
 
+    let catalog_id_opt = doc.trailer.get(b"Root").and_then(|o| o.as_reference()).ok();
+
+    // Ensure PDF header supports ISO 32000-1 / Adobe Extension Level 3 lock metadata on first save
+    if lock_document && incremental_ctx.is_none() && doc.version.as_str() < "1.7" {
+        doc.version = "1.7".to_string();
+    }
+
     let now_pdf = chrono::Utc::now().format("D:%Y%m%d%H%M%SZ").to_string();
     let mut sig_dict = dictionary! {
         "Type" => "Sig",
@@ -5856,6 +6193,10 @@ fn embed_pdf_pkcs7_signature(
         "SubFilter" => "adbe.pkcs7.detached",
         "Name" => Object::string_literal(encode_pdf_winansi(&cert_info.subject_cn)),
         "M" => Object::string_literal(now_pdf),
+        "Prop_Build" => dictionary! {
+            "Filter" => dictionary! { "Name" => "Adobe.PPKLite" },
+            "App" => dictionary! { "Name" => "Pandora" },
+        },
         "ByteRange" => Object::Array(vec![
             Object::Integer(1_000_000_001),
             Object::Integer(1_000_000_002),
@@ -5871,57 +6212,97 @@ fn embed_pdf_pkcs7_signature(
         sig_dict.set("Location", Object::string_literal(encode_pdf_winansi(l.trim())));
     }
 
-    // Optional ISO 32000-1 Document Lock after signing (identical to Adobe Acrobat's "Lock document after signing")
+    // Legitimate ISO 32000-1 / ISO 32000-2 Document Lock after signing:
+    // - 1st signature: Certified DocMDP P=1 (no changes permitted) + mandatory /Data <Catalog> + /DigestMethod /SHA256
+    // - 2nd+ co-signature: FieldMDP Action=All + /Data <Catalog> + /DigestMethod /SHA256 + Widget /Lock (/Action /All /P 1)
     if lock_document {
-        let mut refs: Vec<Object> = Vec::new();
-        if incremental_ctx.is_none() {
-            // First signature: certify with DocMDP P=1 (no changes permitted)
-            refs.push(Object::Dictionary(dictionary! {
+        let mut sig_ref = if incremental_ctx.is_none() {
+            dictionary! {
                 "Type" => "SigRef",
                 "TransformMethod" => "DocMDP",
+                "DigestMethod" => "SHA256",
                 "TransformParams" => dictionary! {
                     "Type" => "TransformParams",
                     "P" => 1i64,
                     "V" => "1.2",
                 },
-            }));
+            }
+        } else {
+            dictionary! {
+                "Type" => "SigRef",
+                "TransformMethod" => "FieldMDP",
+                "DigestMethod" => "SHA256",
+                "TransformParams" => dictionary! {
+                    "Type" => "TransformParams",
+                    "Action" => "All",
+                    "V" => "1.2",
+                },
+            }
+        };
+        if let Some(cat_id) = catalog_id_opt {
+            sig_ref.set("Data", Object::Reference(cat_id));
         }
-        refs.push(Object::Dictionary(dictionary! {
-            "Type" => "SigRef",
-            "TransformMethod" => "FieldMDP",
-            "TransformParams" => dictionary! {
-                "Type" => "TransformParams",
-                "Action" => "All",
-                "V" => "1.2",
-            },
-        }));
-        sig_dict.set("Reference", Object::Array(refs));
+        sig_dict.set("Reference", Object::Array(vec![Object::Dictionary(sig_ref)]));
     }
 
     let sig_id = doc.add_object(Object::Dictionary(sig_dict));
 
     if lock_document && incremental_ctx.is_none() {
-        if let Ok(cat_id) = doc.trailer.get(b"Root").and_then(|o| o.as_reference()) {
+        if let Some(cat_id) = catalog_id_opt {
             if let Ok(cat) = doc.get_dictionary_mut(cat_id) {
                 cat.set(
                     "Perms",
                     Object::Dictionary(dictionary! { "DocMDP" => Object::Reference(sig_id) }),
                 );
+                let mut exts = cat
+                    .get(b"Extensions")
+                    .ok()
+                    .and_then(|o| o.as_dict().ok())
+                    .cloned()
+                    .unwrap_or_default();
+                exts.set(
+                    "ADBE",
+                    Object::Dictionary(dictionary! {
+                        "BaseVersion" => "1.7",
+                        "ExtensionLevel" => 3i64,
+                    }),
+                );
+                cat.set("Extensions", Object::Dictionary(exts));
                 dirty_ids.insert(cat_id);
             }
         }
     }
 
+    let is_invisible = overlays.is_empty();
     let unique_suffix = &uuid::Uuid::new_v4().simple().to_string()[..8];
+    // Invisible signature widget uses Hidden(2) | Locked(128) [| ReadOnly(64)] and Rect [0 0 0 0] without /AP
+    // per ISO 32000-1 §12.7.4.5; visible signature widget uses Print(4) | Locked(128) [| ReadOnly(64)].
+    let widget_flags: i64 = if is_invisible {
+        if lock_document { 194 } else { 130 }
+    } else if lock_document {
+        196
+    } else {
+        132
+    };
     let mut widget_dict = dictionary! {
         "Type" => "Annot",
         "Subtype" => "Widget",
         "FT" => "Sig",
         "T" => Object::string_literal(format!("PandoraSig_{}_{}", chrono::Utc::now().timestamp_millis(), unique_suffix)),
-        "F" => 132i64,
+        "F" => widget_flags,
         "Rect" => Object::Array(vec![0.into(), 0.into(), 0.into(), 0.into()]),
         "V" => Object::Reference(sig_id),
     };
+    if is_invisible {
+        widget_dict.set(
+            "TU",
+            Object::string_literal(encode_pdf_winansi(if lock_document {
+                "Assinatura digital invisível com bloqueio do documento (ISO 32000-1)"
+            } else {
+                "Assinatura digital invisível (ISO 32000-1)"
+            })),
+        );
+    }
     if lock_document {
         let lock_id = doc.add_object(dictionary! {
             "Type" => "SigFieldLock",
@@ -5929,6 +6310,15 @@ fn embed_pdf_pkcs7_signature(
             "P" => 1i64,
         });
         widget_dict.set("Lock", Object::Reference(lock_id));
+        widget_dict.set("Ff", 1i64); // ReadOnly field flag (ISO 32000-1 Table 221)
+        if !is_invisible {
+            widget_dict.set(
+                "TU",
+                Object::string_literal(encode_pdf_winansi(
+                    "Documento bloqueado após assinatura digital (ISO 32000-1 — nenhuma alteração permitida)",
+                )),
+            );
+        }
     }
     if let Some(pid) = target_page_id {
         widget_dict.set("P", Object::Reference(pid));
@@ -5954,7 +6344,7 @@ fn embed_pdf_pkcs7_signature(
     if let Some(pid) = target_page_id {
         append_page_annotation(doc, pid, widget_id, &mut dirty_ids);
     }
-    append_acroform_sig_field(doc, widget_id, &mut dirty_ids);
+    append_acroform_sig_field(doc, widget_id, lock_document, &mut dirty_ids);
 
     // Every newly allocated object (id.0 > prev_max_id) belongs in the incremental update
     for &id in doc.objects.keys() {
@@ -6075,6 +6465,7 @@ pub fn sign_pdf_document(
     let orig_bytes = fs::read(input_path)?;
     let input_bytes = orig_bytes.len() as u64;
     let mut doc = load_pdf_tolerant(input_path)?;
+    ensure_pdf_not_signature_locked(&doc)?;
     let had_prior_signatures = has_existing_digital_signature(&doc);
 
     let out_path = output_path
@@ -6121,7 +6512,11 @@ pub fn sign_pdf_document(
             notes.push("Co-assinatura aplicada via Incremental Update (assinaturas anteriores preservadas).".into());
         }
         if lock_document {
-            notes.push("Documento bloqueado após assinatura (DocMDP / FieldMDP).".into());
+            notes.push(if used_inc {
+                "Documento bloqueado após assinatura (ISO 32000-1 FieldMDP All / SigFieldLock P=1 — somente leitura).".into()
+            } else {
+                "Documento certificado e bloqueado após assinatura (ISO 32000-1 DocMDP P=1 — nenhuma alteração permitida).".into()
+            });
         }
     } else if let Some(cp) = cert_path {
         let pwd = cert_password.unwrap_or("");
@@ -6149,7 +6544,11 @@ pub fn sign_pdf_document(
             notes.push("Co-assinatura aplicada via Incremental Update (assinaturas anteriores preservadas).".into());
         }
         if lock_document {
-            notes.push("Documento bloqueado após assinatura (DocMDP / FieldMDP).".into());
+            notes.push(if used_inc {
+                "Documento bloqueado após assinatura (ISO 32000-1 FieldMDP All / SigFieldLock P=1 — somente leitura).".into()
+            } else {
+                "Documento certificado e bloqueado após assinatura (ISO 32000-1 DocMDP P=1 — nenhuma alteração permitida).".into()
+            });
         }
     } else {
         if !overlays.is_empty() {
@@ -6161,11 +6560,21 @@ pub fn sign_pdf_document(
 
     if !overlays.is_empty() {
         notes.push(format!("{} marcação(ões) visual(is) aplicada(s).", overlays.len()));
+    } else if has_cert {
+        notes.push(
+            "Assinatura digital invisível aplicada (sem marca visual na página — verificável por metadados e integridade criptográfica).".into(),
+        );
     }
 
     let output_bytes = fs::metadata(&out_path)?.len();
     let title = if has_cert {
-        if had_prior_signatures {
+        if overlays.is_empty() {
+            if had_prior_signatures {
+                "PDF co-assinado digitalmente (invisível • PAdES / PKCS#7)"
+            } else {
+                "PDF assinado digitalmente de forma invisível (PAdES / PKCS#7)"
+            }
+        } else if had_prior_signatures {
             "PDF co-assinado digitalmente (PAdES / PKCS#7)"
         } else {
             "PDF assinado digitalmente (PAdES / PKCS#7)"
@@ -6185,6 +6594,757 @@ pub fn sign_pdf_document(
         started.elapsed().as_millis() as u64,
         notes,
     ))
+}
+
+/// Parses exact ASN.1 DER top-level SEQUENCE byte length so trailing 0x00 padding inside PDF
+/// `/Contents` hex strings is trimmed cleanly before passing DER bytes to `.NET SignedCms`.
+fn trim_der_pkcs7_padding(raw: &[u8]) -> &[u8] {
+    if raw.len() < 4 || raw[0] != 0x30 {
+        // Fallback: strip trailing zero bytes
+        let end = raw.iter().rposition(|&b| b != 0).map(|i| i + 1).unwrap_or(0);
+        return &raw[..end];
+    }
+    let len_byte = raw[1];
+    let total_len = if (len_byte & 0x80) == 0 {
+        2usize + (len_byte as usize)
+    } else {
+        let count = (len_byte & 0x7F) as usize;
+        if count == 0 || count > 4 || raw.len() < 2 + count {
+            let end = raw.iter().rposition(|&b| b != 0).map(|i| i + 1).unwrap_or(0);
+            return &raw[..end];
+        }
+        let mut inner = 0usize;
+        for &b in &raw[2..2 + count] {
+            inner = (inner << 8) | (b as usize);
+        }
+        2 + count + inner
+    };
+    if total_len > 0 && total_len <= raw.len() {
+        &raw[..total_len]
+    } else {
+        raw
+    }
+}
+
+fn format_pdf_date_display(raw: &str) -> String {
+    let s = raw.trim().strip_prefix("D:").unwrap_or(raw.trim());
+    if s.len() >= 14 && s[..14].bytes().all(|b| b.is_ascii_digit()) {
+        let yyyy = &s[0..4];
+        let mm = &s[4..6];
+        let dd = &s[6..8];
+        let hh = &s[8..10];
+        let mi = &s[10..12];
+        let ss = &s[12..14];
+        let tz = &s[14..];
+        let tz_fmt = if tz.starts_with('Z') {
+            " UTC".to_string()
+        } else if tz.len() >= 3 && (tz.starts_with('+') || tz.starts_with('-')) {
+            let cleaned = tz.replace('\'', ":");
+            let trimmed = cleaned.trim_end_matches(':');
+            format!(" ({})", trimmed)
+        } else {
+            String::new()
+        };
+        return format!("{}/{}/{} {}:{}:{}{}", dd, mm, yyyy, hh, mi, ss, tz_fmt);
+    }
+    raw.trim().to_string()
+}
+
+fn pdf_number_f32(obj: &Object) -> Option<f32> {
+    match obj {
+        Object::Real(v) => Some(*v),
+        Object::Integer(i) => Some(*i as f32),
+        _ => None,
+    }
+}
+
+/// Verifies all digital signatures (both visible and invisible) inside a PDF by inspecting
+/// ISO 32000-1 signature dictionaries, widget visibility, `/ByteRange` integrity, DocMDP/FieldMDP
+/// locks, and real cryptographic CMS/PKCS#7 verification via Windows `.NET SignedCms` + `X509Chain`.
+pub fn verify_pdf_signatures(
+    input_path: &Path,
+    runtime: &RuntimePaths,
+) -> PandoraResult<PdfVerifySignaturesResult> {
+    if !input_path.exists() {
+        return Err(PandoraError::NotFound(
+            input_path.to_string_lossy().to_string(),
+        ));
+    }
+
+    let orig_bytes = fs::read(input_path)?;
+    let file_size = orig_bytes.len() as u64;
+    let file_name = input_path
+        .file_name()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .to_string();
+
+    let doc = load_pdf_tolerant(input_path)?;
+    let lock_info = inspect_pdf_signature_lock(&doc);
+
+    // Map Page ObjectId -> 1-based page number
+    let mut page_id_to_num: HashMap<ObjectId, u32> = HashMap::new();
+    for (pnum, pid) in doc.get_pages() {
+        page_id_to_num.insert(pid, pnum);
+    }
+
+    // Also map annotation ObjectId -> owning page number by walking page /Annots
+    let mut annot_to_page: HashMap<ObjectId, u32> = HashMap::new();
+    for (&pid, &pnum) in &page_id_to_num {
+        if let Ok(pdict) = doc.get_dictionary(pid) {
+            if let Ok(annots_obj) = pdict.get(b"Annots") {
+                if let Some(arr) = resolve_pdf_array(&doc, annots_obj) {
+                    for item in arr {
+                        if let Ok(aid) = item.as_reference() {
+                            annot_to_page.insert(aid, pnum);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    struct WidgetMeta {
+        field_name: String,
+        is_invisible: bool,
+        page_number: Option<u32>,
+        has_sig_field_lock: bool,
+    }
+
+    // Cross-link `/V` Sig ObjectId -> Widget annotation metadata
+    let mut sig_to_widget: HashMap<ObjectId, WidgetMeta> = HashMap::new();
+    for (&wid, obj) in &doc.objects {
+        let Ok(dict) = obj.as_dict() else {
+            continue;
+        };
+        let is_sig_field = dict
+            .get(b"FT")
+            .ok()
+            .and_then(|o| o.as_name().ok())
+            .map(|n| n == b"Sig")
+            .unwrap_or(false);
+        if !is_sig_field {
+            continue;
+        }
+        let Ok(sig_ref) = dict.get(b"V").and_then(|o| o.as_reference()) else {
+            continue;
+        };
+
+        let field_name = dict
+            .get(b"T")
+            .ok()
+            .and_then(|o| o.as_str().ok())
+            .map(decode_pdf_text_bytes)
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| format!("Signature_{}", wid.0));
+
+        let rect_visible = dict
+            .get(b"Rect")
+            .ok()
+            .and_then(|o| resolve_pdf_array(&doc, o))
+            .filter(|arr| arr.len() == 4)
+            .map(|arr| {
+                let x1 = pdf_number_f32(&arr[0]).unwrap_or(0.0);
+                let y1 = pdf_number_f32(&arr[1]).unwrap_or(0.0);
+                let x2 = pdf_number_f32(&arr[2]).unwrap_or(0.0);
+                let y2 = pdf_number_f32(&arr[3]).unwrap_or(0.0);
+                (x2 - x1).abs() >= 1.5 && (y2 - y1).abs() >= 1.5
+            })
+            .unwrap_or(false);
+
+        let flags = dict.get(b"F").ok().and_then(|o| o.as_i64().ok()).unwrap_or(0);
+        let is_hidden_flag = (flags & 2) != 0 || (flags & 32) != 0; // Hidden(2) or NoView(32)
+        let has_ap = dict.has(b"AP");
+        let is_invisible = !rect_visible || is_hidden_flag || !has_ap;
+
+        let page_number = dict
+            .get(b"P")
+            .ok()
+            .and_then(|o| o.as_reference().ok())
+            .and_then(|pid| page_id_to_num.get(&pid).copied())
+            .or_else(|| annot_to_page.get(&wid).copied());
+
+        let has_sig_field_lock = dict
+            .get(b"Lock")
+            .ok()
+            .and_then(|l| resolve_pdf_dict(&doc, l))
+            .map(|ld| {
+                let action_all = ld
+                    .get(b"Action")
+                    .ok()
+                    .and_then(|o| o.as_name().ok())
+                    == Some(b"All");
+                let p1 = ld.get(b"P").ok().and_then(|o| o.as_i64().ok()) == Some(1);
+                action_all || p1
+            })
+            .unwrap_or(false);
+
+        sig_to_widget.insert(
+            sig_ref,
+            WidgetMeta {
+                field_name,
+                is_invisible,
+                page_number,
+                has_sig_field_lock,
+            },
+        );
+    }
+
+    struct RawSigCandidate {
+        sig_id: ObjectId,
+        field_name: String,
+        is_invisible: bool,
+        page_number: Option<u32>,
+        pdf_name: Option<String>,
+        pdf_m: Option<String>,
+        reason: Option<String>,
+        location: Option<String>,
+        sub_filter: String,
+        byte_range: [usize; 4],
+        byte_range_valid: bool,
+        der_bytes: Vec<u8>,
+        doc_mdp_level: Option<i64>,
+        field_mdp_all: bool,
+        locks_document: bool,
+    }
+
+    let mut candidates: Vec<RawSigCandidate> = Vec::new();
+    for (&id, obj) in &doc.objects {
+        let Ok(dict) = obj.as_dict() else {
+            continue;
+        };
+        let is_sig = dict
+            .get(b"Type")
+            .ok()
+            .and_then(|o| o.as_name().ok())
+            .map(|n| n == b"Sig")
+            .unwrap_or(false)
+            || (dict.has(b"ByteRange") && dict.has(b"Contents"));
+        if !is_sig {
+            continue;
+        }
+
+        let br_vec: Option<Vec<usize>> = dict
+            .get(b"ByteRange")
+            .ok()
+            .and_then(|o| resolve_pdf_array(&doc, o))
+            .filter(|a| a.len() == 4)
+            .and_then(|a| {
+                a.iter()
+                    .map(|v| v.as_i64().ok().and_then(|n| usize::try_from(n).ok()))
+                    .collect()
+            });
+        let (byte_range, byte_range_valid) = match br_vec {
+            Some(v) => {
+                let br = [v[0], v[1], v[2], v[3]];
+                let ok = br[0] == 0
+                    && br[0].saturating_add(br[1]) <= orig_bytes.len()
+                    && br[2] >= br[0].saturating_add(br[1])
+                    && br[2].saturating_add(br[3]) <= orig_bytes.len();
+                (br, ok)
+            }
+            None => ([0, 0, 0, 0], false),
+        };
+
+        let raw_contents = dict
+            .get(b"Contents")
+            .ok()
+            .and_then(|o| o.as_str().ok())
+            .unwrap_or(&[]);
+        let der_bytes = trim_der_pkcs7_padding(raw_contents).to_vec();
+
+        let mut doc_mdp_level: Option<i64> = None;
+        let mut field_mdp_all = false;
+        if let Ok(refs_obj) = dict.get(b"Reference") {
+            if let Some(refs_arr) = resolve_pdf_array(&doc, refs_obj) {
+                for r_obj in refs_arr {
+                    let Some(rd) = resolve_pdf_dict(&doc, r_obj) else {
+                        continue;
+                    };
+                    let method = rd.get(b"TransformMethod").ok().and_then(|o| o.as_name().ok());
+                    let params = rd
+                        .get(b"TransformParams")
+                        .ok()
+                        .and_then(|p| resolve_pdf_dict(&doc, p));
+                    if method == Some(b"DocMDP") {
+                        let p = params
+                            .and_then(|tp| tp.get(b"P").ok())
+                            .and_then(|o| o.as_i64().ok())
+                            .unwrap_or(2);
+                        doc_mdp_level = Some(p);
+                    } else if method == Some(b"FieldMDP") {
+                        let act = params
+                            .and_then(|tp| tp.get(b"Action").ok())
+                            .and_then(|o| o.as_name().ok());
+                        if act == Some(b"All") {
+                            field_mdp_all = true;
+                        }
+                    }
+                }
+            }
+        }
+
+        let wmeta = sig_to_widget.get(&id);
+        let locks_document = doc_mdp_level == Some(1)
+            || field_mdp_all
+            || wmeta.map(|w| w.has_sig_field_lock).unwrap_or(false);
+
+        candidates.push(RawSigCandidate {
+            sig_id: id,
+            field_name: wmeta
+                .map(|w| w.field_name.clone())
+                .unwrap_or_else(|| format!("SigObj_{}", id.0)),
+            is_invisible: wmeta.map(|w| w.is_invisible).unwrap_or(true),
+            page_number: wmeta.and_then(|w| w.page_number),
+            pdf_name: read_sig_signer_name(dict),
+            pdf_m: dict
+                .get(b"M")
+                .ok()
+                .and_then(|o| o.as_str().ok())
+                .map(|b| format_pdf_date_display(&decode_pdf_text_bytes(b)))
+                .filter(|s| !s.is_empty()),
+            reason: dict
+                .get(b"Reason")
+                .ok()
+                .and_then(|o| o.as_str().ok())
+                .map(decode_pdf_text_bytes)
+                .filter(|s| !s.is_empty()),
+            location: dict
+                .get(b"Location")
+                .ok()
+                .and_then(|o| o.as_str().ok())
+                .map(decode_pdf_text_bytes)
+                .filter(|s| !s.is_empty()),
+            sub_filter: dict
+                .get(b"SubFilter")
+                .ok()
+                .and_then(|o| o.as_name_str().ok())
+                .unwrap_or("adbe.pkcs7.detached")
+                .to_string(),
+            byte_range,
+            byte_range_valid,
+            der_bytes,
+            doc_mdp_level,
+            field_mdp_all,
+            locks_document,
+        });
+    }
+
+    // Sort chronologically by revision end offset (o2 + l2)
+    candidates.sort_by_key(|c| (c.byte_range[2].saturating_add(c.byte_range[3]), c.sig_id.0));
+
+    // Compute whole-file SHA-256 + run ONE batch .NET SignedCms cryptographic verification across all signatures
+    let tmp_dir = runtime.create_scoped_temp_dir("pdf_verify")?;
+    let mut manifest_items: Vec<serde_json::Value> = Vec::new();
+    for (idx, cand) in candidates.iter().enumerate() {
+        let data_path = tmp_dir.join(format!("payload_{}.bin", idx));
+        let der_path = tmp_dir.join(format!("sig_{}.der", idx));
+        if cand.byte_range_valid && !cand.der_bytes.is_empty() {
+            let mut payload = Vec::with_capacity(cand.byte_range[1] + cand.byte_range[3]);
+            payload.extend_from_slice(&orig_bytes[cand.byte_range[0]..cand.byte_range[0] + cand.byte_range[1]]);
+            payload.extend_from_slice(&orig_bytes[cand.byte_range[2]..cand.byte_range[2] + cand.byte_range[3]]);
+            fs::write(&data_path, &payload)?;
+            fs::write(&der_path, &cand.der_bytes)?;
+            manifest_items.push(serde_json::json!({
+                "index": idx,
+                "dataPath": data_path.to_string_lossy(),
+                "derPath": der_path.to_string_lossy(),
+            }));
+        }
+    }
+    let manifest_path = tmp_dir.join("verify_manifest.json");
+    fs::write(&manifest_path, serde_json::to_string(&manifest_items).unwrap_or_else(|_| "[]".into()))?;
+
+    let verify_ps = r#"
+$ErrorActionPreference = 'Stop'
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+Add-Type -AssemblyName System.Security
+
+$pdfPath = $env:PANDORA_VERIFY_PDF
+$manPath = $env:PANDORA_VERIFY_MANIFEST
+
+$sha = [System.Security.Cryptography.SHA256]::Create()
+$fs = [System.IO.File]::OpenRead($pdfPath)
+try {
+    $fileHash = [System.BitConverter]::ToString($sha.ComputeHash($fs)).Replace('-', '').ToLowerInvariant()
+} finally {
+    $fs.Dispose()
+    $sha.Dispose()
+}
+
+$items = @()
+$rawMan = [System.IO.File]::ReadAllText($manPath, [System.Text.Encoding]::UTF8)
+if (-not [string]::IsNullOrWhiteSpace($rawMan) -and $rawMan.Trim() -ne '[]') {
+    $parsed = $rawMan | ConvertFrom-Json
+    if ($parsed -is [System.Array]) { $items = $parsed } elseif ($null -ne $parsed) { $items = @($parsed) }
+}
+
+$results = @()
+foreach ($it in $items) {
+    $r = [ordered]@{
+        index = [int]$it.index
+        cryptoValid = $false
+        cryptoError = ''
+        signerName = ''
+        subjectDn = ''
+        issuerCn = ''
+        serialNumber = ''
+        thumbprintSha256 = ''
+        validFrom = ''
+        validTo = ''
+        cmsSigningTime = ''
+        digestAlgorithm = 'Desconhecido'
+        isPadesScv2 = $false
+        chainCount = 0
+        certTrustedByOs = $false
+        certChainStatus = 'Não verificado'
+    }
+    try {
+        $data = [System.IO.File]::ReadAllBytes($it.dataPath)
+        $der  = [System.IO.File]::ReadAllBytes($it.derPath)
+        $ci   = New-Object System.Security.Cryptography.Pkcs.ContentInfo(,$data)
+        $cms  = New-Object System.Security.Cryptography.Pkcs.SignedCms($ci, $true)
+        $cms.Decode($der)
+
+        $r.chainCount = $cms.Certificates.Count
+        if ($cms.SignerInfos.Count -gt 0) {
+            $si = $cms.SignerInfos[0]
+            $oid = $si.DigestAlgorithm.Value
+            switch ($oid) {
+                '2.16.840.1.101.3.4.2.1' { $r.digestAlgorithm = 'SHA-256' }
+                '2.16.840.1.101.3.4.2.2' { $r.digestAlgorithm = 'SHA-384' }
+                '2.16.840.1.101.3.4.2.3' { $r.digestAlgorithm = 'SHA-512' }
+                '1.3.14.3.2.26'          { $r.digestAlgorithm = 'SHA-1' }
+                default                  { $r.digestAlgorithm = if ($si.DigestAlgorithm.FriendlyName) { $si.DigestAlgorithm.FriendlyName.ToUpperInvariant() } else { $oid } }
+            }
+
+            foreach ($attr in $si.SignedAttributes) {
+                if ($attr.Oid.Value -eq '1.2.840.113549.1.9.16.2.47') {
+                    $r.isPadesScv2 = $true
+                }
+                if ($attr.Oid.Value -eq '1.2.840.113549.1.9.5' -and $attr.Values.Count -gt 0) {
+                    try {
+                        $st = New-Object System.Security.Cryptography.Pkcs.Pkcs9SigningTime
+                        $st.CopyFrom($attr.Values[0])
+                        $r.cmsSigningTime = $st.SigningTime.ToLocalTime().ToString('dd/MM/yyyy HH:mm:ss')
+                    } catch {}
+                }
+            }
+
+            $cert = $si.Certificate
+            if ($null -ne $cert) {
+                $cn = $cert.GetNameInfo([System.Security.Cryptography.X509Certificates.X509NameType]::SimpleName, $false)
+                if ([string]::IsNullOrWhiteSpace($cn)) { $cn = $cert.Subject }
+                $iss = $cert.GetNameInfo([System.Security.Cryptography.X509Certificates.X509NameType]::SimpleName, $true)
+                if ([string]::IsNullOrWhiteSpace($iss)) { $iss = $cert.Issuer }
+
+                $csha = [System.Security.Cryptography.SHA256]::Create()
+                try {
+                    $cThumb = [System.BitConverter]::ToString($csha.ComputeHash($cert.RawData)).Replace('-', '')
+                } finally { $csha.Dispose() }
+
+                $r.signerName = $cn
+                $r.subjectDn = $cert.Subject
+                $r.issuerCn = $iss
+                $r.serialNumber = $cert.SerialNumber
+                $r.thumbprintSha256 = $cThumb
+                $r.validFrom = $cert.NotBefore.ToString('dd/MM/yyyy')
+                $r.validTo = $cert.NotAfter.ToString('dd/MM/yyyy')
+
+                $chain = New-Object System.Security.Cryptography.X509Certificates.X509Chain
+                $chain.ChainPolicy.RevocationMode = [System.Security.Cryptography.X509Certificates.X509RevocationMode]::NoCheck
+                foreach ($ec in $cms.Certificates) { [void]$chain.ChainPolicy.ExtraStore.Add($ec) }
+                try {
+                    $trusted = $chain.Build($cert)
+                    $r.certTrustedByOs = [bool]$trusted
+                    if ($trusted) {
+                        $r.certChainStatus = 'Cadeia confiável no Windows / ICP-Brasil'
+                    } else {
+                        $now = Get-Date
+                        if ($now -gt $cert.NotAfter) {
+                            $r.certChainStatus = 'Certificado expirado'
+                        } elseif ($cert.Subject -eq $cert.Issuer) {
+                            $r.certChainStatus = 'Certificado autoassinado (não confiável na raiz do Windows)'
+                        } else {
+                            $r.certChainStatus = 'Emissor não instalado como raiz confiável neste Windows'
+                        }
+                    }
+                } finally {
+                    $chain.Dispose()
+                }
+            }
+        }
+
+        try {
+            $cms.CheckSignature($true)
+            $r.cryptoValid = $true
+        } catch {
+            $r.cryptoValid = $false
+            $r.cryptoError = $_.Exception.Message
+        }
+    } catch {
+        $r.cryptoValid = $false
+        $r.cryptoError = $_.Exception.Message
+    }
+    $results += [PSCustomObject]$r
+}
+
+[PSCustomObject]@{
+    sha256File = $fileHash
+    results = $results
+} | ConvertTo-Json -Depth 6 -Compress
+"#;
+
+    let ps_out = hidden_command("powershell")
+        .env("PANDORA_VERIFY_PDF", input_path.to_string_lossy().to_string())
+        .env("PANDORA_VERIFY_MANIFEST", manifest_path.to_string_lossy().to_string())
+        .args(["-NoProfile", "-NonInteractive", "-Command", verify_ps])
+        .output();
+    let _ = fs::remove_dir_all(&tmp_dir);
+
+    #[derive(Deserialize)]
+    struct PsVerifyItem {
+        index: usize,
+        #[serde(rename = "cryptoValid")]
+        crypto_valid: bool,
+        #[serde(rename = "signerName")]
+        signer_name: String,
+        #[serde(rename = "subjectDn")]
+        subject_dn: String,
+        #[serde(rename = "issuerCn")]
+        issuer_cn: String,
+        #[serde(rename = "serialNumber")]
+        serial_number: String,
+        #[serde(rename = "thumbprintSha256")]
+        thumbprint_sha256: String,
+        #[serde(rename = "validFrom")]
+        valid_from: String,
+        #[serde(rename = "validTo")]
+        valid_to: String,
+        #[serde(rename = "cmsSigningTime")]
+        cms_signing_time: String,
+        #[serde(rename = "digestAlgorithm")]
+        digest_algorithm: String,
+        #[serde(rename = "isPadesScv2")]
+        is_pades_scv2: bool,
+        #[serde(rename = "chainCount")]
+        chain_count: usize,
+        #[serde(rename = "certTrustedByOs")]
+        cert_trusted_by_os: bool,
+        #[serde(rename = "certChainStatus")]
+        cert_chain_status: String,
+    }
+    #[derive(Deserialize)]
+    struct PsVerifyRoot {
+        #[serde(rename = "sha256File")]
+        sha256_file: String,
+        results: serde_json::Value,
+    }
+
+    let (sha256_file, ps_map): (String, HashMap<usize, PsVerifyItem>) = match ps_out {
+        Ok(out) if out.status.success() => {
+            let txt = String::from_utf8_lossy(&out.stdout).trim().to_string();
+            if let Ok(parsed) = serde_json::from_str::<PsVerifyRoot>(&txt) {
+                let mut map = HashMap::new();
+                let list: Vec<PsVerifyItem> = match parsed.results {
+                    serde_json::Value::Array(arr) => arr
+                        .into_iter()
+                        .filter_map(|v| serde_json::from_value(v).ok())
+                        .collect(),
+                    serde_json::Value::Object(_) => serde_json::from_value(parsed.results)
+                        .ok()
+                        .into_iter()
+                        .collect(),
+                    _ => Vec::new(),
+                };
+                for item in list {
+                    map.insert(item.index, item);
+                }
+                (parsed.sha256_file, map)
+            } else {
+                (blake3::hash(&orig_bytes).to_hex().to_string(), HashMap::new())
+            }
+        }
+        _ => (blake3::hash(&orig_bytes).to_hex().to_string(), HashMap::new()),
+    };
+
+    let mut entries: Vec<PdfSignatureVerificationEntry> = Vec::with_capacity(candidates.len());
+    let total_sigs = candidates.len();
+
+    for (idx, cand) in candidates.iter().enumerate() {
+        let rev_end = cand.byte_range[2].saturating_add(cand.byte_range[3]);
+        let trailing_bytes = if rev_end <= orig_bytes.len() {
+            &orig_bytes[rev_end..]
+        } else {
+            &[]
+        };
+        let trailing_only_ws = trailing_bytes.iter().all(|b| b.is_ascii_whitespace());
+        let is_last = idx + 1 == total_sigs;
+        let covers_whole_document = cand.byte_range_valid && trailing_only_ws;
+
+        // Detect unauthorized post-signature edits:
+        // - Last signature has non-whitespace trailing data after its ByteRange
+        // - Or an earlier signature LOCKED the document (DocMDP P=1 / FieldMDP All) yet later bytes exist
+        let modified_after_signing = if !cand.byte_range_valid {
+            true
+        } else if is_last {
+            !trailing_only_ws
+        } else {
+            cand.locks_document && !trailing_only_ws
+        };
+
+        let ps_item = ps_map.get(&idx);
+        let crypto_valid = ps_item.map(|p| p.crypto_valid).unwrap_or(false) && cand.byte_range_valid;
+        let cert_trusted_by_os = ps_item.map(|p| p.cert_trusted_by_os).unwrap_or(false);
+
+        let (status, status_summary) = if !cand.byte_range_valid || cand.der_bytes.is_empty() {
+            (
+                "invalid".to_string(),
+                "Assinatura corrompida ou estrutura PKCS#7 incompleta.".to_string(),
+            )
+        } else if !crypto_valid {
+            (
+                "tampered".to_string(),
+                "ADULTERADO — O conteúdo do PDF foi modificado após esta assinatura (hash criptográfico inválido).".to_string(),
+            )
+        } else if modified_after_signing {
+            (
+                "tampered".to_string(),
+                if cand.locks_document {
+                    "VIOLAÇÃO DE BLOQUEIO — Alterações foram adicionadas após um bloqueio DocMDP/FieldMDP.".to_string()
+                } else {
+                    "ALTERADO APÓS ASSINATURA — Existem bytes não cobertos ao final do arquivo.".to_string()
+                },
+            )
+        } else if cert_trusted_by_os {
+            (
+                "valid".to_string(),
+                if covers_whole_document {
+                    "Assinatura íntegra e válida — documento não foi alterado e cadeia confiável no Windows.".to_string()
+                } else {
+                    "Assinatura íntegra (revisão preservada em co-assinatura incremental) com cadeia confiável.".to_string()
+                },
+            )
+        } else {
+            (
+                "valid_untrusted_ca".to_string(),
+                if covers_whole_document {
+                    "Integridade criptográfica VÁLIDA (documento intacto), porém o emissor não está na raiz confiável deste Windows.".to_string()
+                } else {
+                    "Integridade criptográfica VÁLIDA (revisão preservada em co-assinatura), emissor não confiável na raiz local.".to_string()
+                },
+            )
+        };
+
+        let signer_name = ps_item
+            .map(|p| p.signer_name.clone())
+            .filter(|s| !s.is_empty())
+            .or_else(|| cand.pdf_name.clone())
+            .unwrap_or_else(|| "Signatário desconhecido".to_string());
+
+        let signed_at = cand.pdf_m.clone().or_else(|| {
+            ps_item
+                .map(|p| p.cms_signing_time.clone())
+                .filter(|s| !s.is_empty())
+        });
+
+        entries.push(PdfSignatureVerificationEntry {
+            index: idx + 1,
+            field_name: cand.field_name.clone(),
+            is_invisible: cand.is_invisible,
+            page_number: cand.page_number,
+            signer_name,
+            subject_dn: ps_item.map(|p| p.subject_dn.clone()).unwrap_or_default(),
+            issuer_cn: ps_item.map(|p| p.issuer_cn.clone()).unwrap_or_default(),
+            serial_number: ps_item.map(|p| p.serial_number.clone()).unwrap_or_default(),
+            thumbprint_sha256: ps_item.map(|p| p.thumbprint_sha256.clone()).unwrap_or_default(),
+            valid_from: ps_item.map(|p| p.valid_from.clone()).unwrap_or_default(),
+            valid_to: ps_item.map(|p| p.valid_to.clone()).unwrap_or_default(),
+            signed_at,
+            reason: cand.reason.clone(),
+            location: cand.location.clone(),
+            sub_filter: cand.sub_filter.clone(),
+            digest_algorithm: ps_item
+                .map(|p| p.digest_algorithm.clone())
+                .unwrap_or_else(|| "Desconhecido".to_string()),
+            is_pades_scv2: ps_item.map(|p| p.is_pades_scv2).unwrap_or(false),
+            chain_count: ps_item.map(|p| p.chain_count).unwrap_or(0),
+            crypto_valid,
+            covers_whole_document,
+            modified_after_signing,
+            doc_mdp_level: cand.doc_mdp_level,
+            field_mdp_all: cand.field_mdp_all,
+            locks_document: cand.locks_document,
+            cert_trusted_by_os,
+            cert_chain_status: ps_item
+                .map(|p| p.cert_chain_status.clone())
+                .unwrap_or_else(|| "Não verificado".to_string()),
+            status,
+            status_summary,
+            byte_range: cand.byte_range,
+        });
+    }
+
+    let invisible_count = entries.iter().filter(|e| e.is_invisible).count();
+    let visible_count = entries.len().saturating_sub(invisible_count);
+    let valid_crypto_count = entries
+        .iter()
+        .filter(|e| e.crypto_valid && !e.modified_after_signing)
+        .count();
+    let tampered_count = entries
+        .iter()
+        .filter(|e| e.status == "tampered" || e.status == "invalid")
+        .count();
+
+    let (overall_status, overall_summary) = if entries.is_empty() {
+        (
+            "unsigned".to_string(),
+            "Nenhuma assinatura digital criptográfica encontrada nos metadados deste PDF.".to_string(),
+        )
+    } else if tampered_count > 0 {
+        (
+            "tampered".to_string(),
+            format!(
+                "ALERTA DE INTEGRIDADE — {} de {} assinatura(s) falharam na validação criptográfica ou tiveram o documento adulterado.",
+                tampered_count,
+                entries.len()
+            ),
+        )
+    } else if entries.iter().all(|e| e.cert_trusted_by_os) {
+        (
+            "valid".to_string(),
+            format!(
+                "Todas as {} assinatura(s) digitais são criptograficamente válidas e confiáveis (documento íntegro).",
+                entries.len()
+            ),
+        )
+    } else {
+        (
+            "valid_untrusted_ca".to_string(),
+            format!(
+                "Integridade criptográfica confirmada em {} assinatura(s) (documento não foi alterado), com emissor autoassinado ou fora da raiz confiável do Windows.",
+                entries.len()
+            ),
+        )
+    };
+
+    Ok(PdfVerifySignaturesResult {
+        path: input_path.to_string_lossy().to_string(),
+        name: file_name,
+        file_size,
+        sha256_file,
+        total_signatures: entries.len(),
+        visible_count,
+        invisible_count,
+        valid_crypto_count,
+        tampered_count,
+        is_locked: lock_info.is_locked,
+        locked_by: lock_info.locked_by,
+        lock_policy: lock_info.lock_policy,
+        overall_status,
+        overall_summary,
+        signatures: entries,
+    })
 }
 
 // =========================================================================
@@ -6771,6 +7931,174 @@ Write-Output "SIG_OK=$($si.Certificate.Subject)|CERTS=$($cms.Certificates.Count)
                 String::from_utf8_lossy(&out.stderr)
             );
         }
+
+        // Verify ISO 32000-1 lock metadata + inspect_pdf + hard rejection of post-lock edits/co-signatures!
+        let info_locked = inspect_pdf(&pdf_signed2).expect("inspect locked co-signed pdf");
+        assert_eq!(info_locked.signature_count, 2);
+        assert!(info_locked.signature_locked, "expected locked co-signed PDF to report signature_locked=true");
+        assert!(info_locked.locked_by.as_deref().unwrap_or("").contains("SIGNATARIO DOIS"));
+
+        // Attempting a 3rd signature, annotation, or rotation on locked PDF MUST fail!
+        assert!(
+            sign_pdf_document(
+                &pdf_signed2,
+                &ov1,
+                Some(&pfx1),
+                Some("123456"),
+                None,
+                None,
+                None,
+                false,
+                Some(&base.join("should_fail_sig3.pdf")),
+                &rt,
+            )
+            .is_err(),
+            "3rd signature on FieldMDP-locked PDF must be rejected"
+        );
+        assert!(
+            annotate_pdf(&pdf_signed2, &ov1, Some(&base.join("should_fail_edit.pdf"))).is_err(),
+            "Editing a locked PDF must be rejected"
+        );
+        assert!(
+            rotate_pdfs(&[pdf_signed2.to_string_lossy().to_string()], 90, None, Some(&base)).is_err(),
+            "Rotating a locked PDF must be rejected"
+        );
+
+        // Also test 1st-signature Certified DocMDP P=1 lock (Catalog /Perms /DocMDP + /Data + /Extensions /ADBE)!
+        let pdf_cert_locked = base.join("certified_locked_first.pdf");
+        sign_pdf_document(
+            &pdf_orig,
+            &ov1,
+            Some(&pfx1),
+            Some("123456"),
+            None,
+            Some("Certificação Final"),
+            Some("Brasil"),
+            true,
+            Some(&pdf_cert_locked),
+            &rt,
+        )
+        .expect("1st-sign certified DocMDP P=1 lock failed");
+
+        let cert_doc = Document::load(&pdf_cert_locked).expect("reload certified locked pdf");
+        let cat_id = cert_doc.trailer.get(b"Root").unwrap().as_reference().unwrap();
+        let cat = cert_doc.get_dictionary(cat_id).unwrap();
+        assert!(cat.has(b"Perms"), "Certified DocMDP PDF must have /Catalog /Perms");
+        assert!(cat.has(b"Extensions"), "Certified DocMDP PDF must declare /Extensions /ADBE");
+        let info_cert = inspect_pdf(&pdf_cert_locked).expect("inspect certified locked pdf");
+        assert_eq!(info_cert.signature_count, 1);
+        assert!(info_cert.signature_locked);
+        assert!(
+            info_cert.lock_policy.as_deref().unwrap_or("").contains("DocMDP P=1"),
+            "expected DocMDP P=1 policy, got: {:?}",
+            info_cert.lock_policy
+        );
+        // Verify /SigRef contains mandatory /Data <Catalog> and /DigestMethod /SHA256
+        let cert_sig = cert_doc
+            .objects
+            .values()
+            .filter_map(|o| o.as_dict().ok())
+            .find(|d| d.get(b"Type").ok().and_then(|v| v.as_name().ok()) == Some(b"Sig"))
+            .expect("missing /Type /Sig");
+        let refs = cert_sig.get(b"Reference").unwrap().as_array().unwrap();
+        assert_eq!(refs.len(), 1, "1st-sign DocMDP certification should not duplicate FieldMDP");
+        let sig_ref = refs[0].as_dict().unwrap();
+        assert_eq!(sig_ref.get(b"TransformMethod").unwrap().as_name().unwrap(), b"DocMDP");
+        assert_eq!(sig_ref.get(b"DigestMethod").unwrap().as_name().unwrap(), b"SHA256");
+        assert_eq!(sig_ref.get(b"Data").unwrap().as_reference().unwrap(), cat_id);
+
+        assert!(
+            sign_pdf_document(
+                &pdf_cert_locked,
+                &ov2,
+                Some(&pfx2),
+                Some("123456"),
+                None,
+                None,
+                None,
+                false,
+                Some(&base.join("should_fail_after_docmdp.pdf")),
+                &rt,
+            )
+            .is_err(),
+            "Co-signing a DocMDP P=1 certified PDF must be rejected"
+        );
+
+        // =========================================================================
+        // Invisible Signature + Full Cryptographic Verifier + Tamper Detection Test
+        // =========================================================================
+        // 1. Unsigned PDF -> overall_status == "unsigned"
+        let v_unsigned = verify_pdf_signatures(&pdf_orig, &rt).expect("verify unsigned pdf");
+        assert_eq!(v_unsigned.overall_status, "unsigned");
+        assert_eq!(v_unsigned.total_signatures, 0);
+
+        // 2. Invisible 1st signature (overlays = &[], NO visual stamp on page!)
+        let pdf_inv1 = base.join("invisible_1.pdf");
+        let job_inv1 = sign_pdf_document(
+            &pdf_orig,
+            &[],
+            Some(&pfx1),
+            Some("123456"),
+            None,
+            Some("Validação invisível de integridade"),
+            Some("Brasil"),
+            false,
+            Some(&pdf_inv1),
+            &rt,
+        )
+        .expect("invisible 1st signature failed");
+        assert!(job_inv1.notes.iter().any(|n| n.contains("invisível")));
+
+        let v_inv1 = verify_pdf_signatures(&pdf_inv1, &rt).expect("verify invisible 1");
+        assert_eq!(v_inv1.total_signatures, 1);
+        assert_eq!(v_inv1.invisible_count, 1);
+        assert_eq!(v_inv1.visible_count, 0);
+        assert_eq!(v_inv1.valid_crypto_count, 1);
+        assert_eq!(v_inv1.tampered_count, 0);
+        assert!(v_inv1.signatures[0].is_invisible);
+        assert!(v_inv1.signatures[0].crypto_valid);
+        assert!(v_inv1.signatures[0].covers_whole_document);
+        assert!(!v_inv1.signatures[0].modified_after_signing);
+        assert!(v_inv1.signatures[0].is_pades_scv2);
+        assert_eq!(v_inv1.signatures[0].digest_algorithm, "SHA-256");
+
+        // 3. Co-sign invisibly + lock (2nd invisible signature via Incremental Update!)
+        let pdf_inv2 = base.join("invisible_2_locked.pdf");
+        sign_pdf_document(
+            &pdf_inv1,
+            &[],
+            Some(&pfx2),
+            Some("123456"),
+            None,
+            Some("Homologação invisível final"),
+            Some("Brasil"),
+            true,
+            Some(&pdf_inv2),
+            &rt,
+        )
+        .expect("invisible 2nd co-sign + lock failed");
+
+        let v_inv2 = verify_pdf_signatures(&pdf_inv2, &rt).expect("verify invisible 2");
+        assert_eq!(v_inv2.total_signatures, 2);
+        assert_eq!(v_inv2.invisible_count, 2);
+        assert_eq!(v_inv2.valid_crypto_count, 2);
+        assert_eq!(v_inv2.tampered_count, 0);
+        assert!(v_inv2.is_locked);
+        assert!(v_inv2.signatures[1].locks_document);
+
+        // 4. Tamper test: flip 1 byte in the PDF body -> verifier MUST flag "tampered"!
+        let pdf_tampered = base.join("invisible_tampered.pdf");
+        let mut tampered_bytes = fs::read(&pdf_inv1).unwrap();
+        let pos = tampered_bytes
+            .windows(4)
+            .position(|w| w == b"obj\n")
+            .unwrap_or(20);
+        tampered_bytes[pos] = b'O'; // corrupt 1 byte inside signed ByteRange
+        fs::write(&pdf_tampered, &tampered_bytes).unwrap();
+        let v_tamp = verify_pdf_signatures(&pdf_tampered, &rt).expect("verify tampered pdf");
+        assert_eq!(v_tamp.overall_status, "tampered");
+        assert_eq!(v_tamp.tampered_count, 1);
+        assert!(!v_tamp.signatures[0].crypto_valid);
 
         let _ = fs::remove_dir_all(&base);
     }

@@ -22,8 +22,6 @@ import {
   Type,
   Undo2,
   X,
-  ZoomIn,
-  ZoomOut,
 } from "lucide-react";
 import type { FileEntryInfo, JobTelemetry, PdfVisualOverlay } from "@/types/pandora";
 import {
@@ -34,6 +32,11 @@ import {
 import { useToasts } from "@/context/ToastContext";
 import { DropZoneCard } from "@/components/DropZoneCard";
 import { JobResultBanner } from "@/components/JobResultBanner";
+import {
+  PdfImageLoupeLens,
+  PdfZoomLoupeControls,
+  type ImageLoupePoint,
+} from "@/components/PdfZoomLoupe";
 import {
   base64ToUint8Array,
   describeScope,
@@ -109,6 +112,8 @@ export const VisualEditPdfWorkspace: React.FC<VisualEditPdfWorkspaceProps> = ({
   const [pageInput, setPageInput] = useState("1");
   const [totalPages, setTotalPages] = useState(0);
   const [zoom, setZoom] = useState(1.0);
+  const [loupeEnabled, setLoupeEnabled] = useState(false);
+  const [loupePoint, setLoupePoint] = useState<ImageLoupePoint | null>(null);
   const [pageImg, setPageImg] = useState<string | null>(null);
   const [loadingPage, setLoadingPage] = useState(false);
 
@@ -204,7 +209,7 @@ export const VisualEditPdfWorkspace: React.FC<VisualEditPdfWorkspaceProps> = ({
       try {
         const page = await pdfDoc.getPage(Math.max(1, Math.min(totalPages, pageNum)));
         if (cancelled) return;
-        const vp = page.getViewport({ scale: 1.35 });
+        const vp = page.getViewport({ scale: 2.0 });
         const canvas = document.createElement("canvas");
         canvas.width = Math.max(1, Math.round(vp.width));
         canvas.height = Math.max(1, Math.round(vp.height));
@@ -636,32 +641,20 @@ export const VisualEditPdfWorkspace: React.FC<VisualEditPdfWorkspaceProps> = ({
                   : "Clique e arraste na página para aplicar"}
               </span>
 
-              <div className="flex items-center gap-1">
-                <button
-                  type="button"
-                  disabled={zoom <= 0.75}
-                  onClick={() => setZoom((z) => Math.max(0.75, +(z - 0.15).toFixed(2)))}
-                  className="btn-secondary p-1.5 rounded-lg disabled:opacity-35 cursor-pointer"
-                >
-                  <ZoomOut className="w-3.5 h-3.5" />
-                </button>
-                <span className="text-[11px] text-sub w-10 text-center tabular-nums">
-                  {Math.round(zoom * 100)}%
-                </span>
-                <button
-                  type="button"
-                  disabled={zoom >= 1.5}
-                  onClick={() => setZoom((z) => Math.min(1.5, +(z + 0.15).toFixed(2)))}
-                  className="btn-secondary p-1.5 rounded-lg disabled:opacity-35 cursor-pointer"
-                >
-                  <ZoomIn className="w-3.5 h-3.5" />
-                </button>
-              </div>
+              <PdfZoomLoupeControls
+                zoom={zoom}
+                onChangeZoom={setZoom}
+                loupeEnabled={loupeEnabled}
+                onToggleLoupe={() => {
+                  setLoupeEnabled((v) => !v);
+                  setLoupePoint(null);
+                }}
+              />
             </div>
 
-            <div className="p-4 pb-8 bg-zinc-200/70 dark:bg-[#0b0b10] h-[78vh] min-h-[720px] max-h-[980px] overflow-auto flex justify-center items-start">
+            <div className="p-4 pb-8 bg-zinc-200/70 dark:bg-[#0b0b10] h-[78vh] min-h-[720px] max-h-[980px] overflow-auto flex items-start">
               {loadingPage && !pageImg ? (
-                <div className="py-24 flex items-center gap-2 text-xs text-sub">
+                <div className="py-24 flex items-center gap-2 text-xs text-sub mx-auto">
                   <Loader2 className="w-5 h-5 animate-spin text-[var(--accent-icon)]" />
                   Renderizando página...
                 </div>
@@ -669,11 +662,29 @@ export const VisualEditPdfWorkspace: React.FC<VisualEditPdfWorkspaceProps> = ({
                 pageImg && (
                   <div
                     ref={stageRef}
-                    onPointerDown={handleStagePointerDown}
+                    onPointerDown={(ev) => {
+                      if (loupeEnabled) return;
+                      handleStagePointerDown(ev);
+                    }}
                     onPointerMove={handleStagePointerMove}
                     onPointerUp={handleStagePointerUp}
+                    onMouseMove={(ev) => {
+                      if (!loupeEnabled || !stageRef.current) return;
+                      const r = stageRef.current.getBoundingClientRect();
+                      setLoupePoint({
+                        x: ev.clientX - r.left,
+                        y: ev.clientY - r.top,
+                        cx: r.width / 2,
+                        cy: r.height / 2,
+                        baseW: r.width,
+                        baseH: r.height,
+                      });
+                    }}
+                    onMouseLeave={() => setLoupePoint(null)}
                     style={{ width: `${Math.round(zoom * 100)}%`, maxWidth: `${Math.round(zoom * 780)}px` }}
-                    className="relative h-fit self-start bg-white rounded-md shadow-lg border border-black/15 cursor-crosshair select-none touch-none shrink-0"
+                    className={`relative h-fit self-start mx-auto bg-white rounded-md shadow-lg border border-black/15 select-none touch-none shrink-0 ${
+                      loupeEnabled ? "cursor-zoom-in" : "cursor-crosshair"
+                    }`}
                   >
                     <img
                       src={pageImg}
@@ -681,6 +692,9 @@ export const VisualEditPdfWorkspace: React.FC<VisualEditPdfWorkspaceProps> = ({
                       draggable={false}
                       className="w-full h-auto block pointer-events-none rounded-md"
                     />
+                    {loupeEnabled && (
+                      <PdfImageLoupeLens src={pageImg} point={loupePoint} />
+                    )}
 
                     {/* Existing Edit Items on Current Page */}
                     {visibleOnPage.map(({ item, orderIdx }) => {

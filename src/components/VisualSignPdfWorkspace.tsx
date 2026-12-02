@@ -20,6 +20,7 @@ import {
   Image as ImageIcon,
   ImagePlus,
   Loader2,
+  Lock,
   Maximize2,
   MonitorCheck,
   Move,
@@ -27,6 +28,7 @@ import {
   Plus,
   RefreshCw,
   RotateCcw,
+  ShieldAlert,
   ShieldCheck,
   SlidersHorizontal,
   Sparkles,
@@ -34,13 +36,12 @@ import {
   Type,
   Undo2,
   X,
-  ZoomIn,
-  ZoomOut,
 } from "lucide-react";
 import type {
   CertificateInfo,
   FileEntryInfo,
   JobTelemetry,
+  PdfVerifySignaturesResult,
   PdfVisualOverlay,
 } from "@/types/pandora";
 import {
@@ -52,6 +53,11 @@ import {
 import { useToasts } from "@/context/ToastContext";
 import { DropZoneCard } from "@/components/DropZoneCard";
 import { JobResultBanner } from "@/components/JobResultBanner";
+import {
+  PdfImageLoupeLens,
+  PdfZoomLoupeControls,
+  type ImageLoupePoint,
+} from "@/components/PdfZoomLoupe";
 import {
   base64ToUint8Array,
   describeScope,
@@ -68,7 +74,7 @@ interface VisualSignPdfWorkspaceProps {
 }
 
 type SignPlacementKind = "drawn" | "cert_seal" | "drawn_and_cert";
-type CertPositionMode = "auto" | "custom";
+type CertPositionMode = "auto" | "custom" | "invisible";
 type AppearanceGraphicMode = "text" | "draw" | "image" | "none";
 type AppearanceTextAlign = "auto" | "left" | "right";
 
@@ -180,12 +186,12 @@ function removeCertProfile(info: CertificateInfo): void {
   }
 }
 
-/** Standard Adobe-style corporate signature dimensions in PDF points (~7.6cm x 2.3cm, ratio ~3.27:1). */
-const CERT_FIXED_PT_W = 216;
-const CERT_FIXED_PT_H = 66;
+/** Compact gov.br / ICP-Brasil standard corporate signature dimensions in PDF points (~6.0cm x 1.83cm, ratio ~3.27:1). */
+const CERT_FIXED_PT_W = 170;
+const CERT_FIXED_PT_H = 52;
 /** Corporate right & bottom margins keeping the auto-placed seal cleanly above standard A4 footers ("Página 1 de X"). */
-const CERT_AUTO_MARGIN_RIGHT_PT = 36;
-const CERT_AUTO_MARGIN_BOTTOM_PT = 44;
+const CERT_AUTO_MARGIN_RIGHT_PT = 32;
+const CERT_AUTO_MARGIN_BOTTOM_PT = 40;
 
 interface SignPlacement {
   id: string;
@@ -338,11 +344,11 @@ async function buildCorporateSignaturePng(
     appearance.graphicMode === "text" ||
     ((appearance.graphicMode === "draw" || appearance.graphicMode === "image") && Boolean(graphicSrc));
 
-  const padX = 20;
-  const padY = 18;
-  const leftColMaxW = hasLeftColumn ? Math.round(W * 0.44) : 0;
+  const padX = 14;
+  const padY = 12;
+  const leftColMaxW = hasLeftColumn ? Math.round(W * 0.43) : 0;
   let effectiveLeftW = leftColMaxW;
-  const gap = hasLeftColumn ? 28 : 0;
+  const gap = hasLeftColumn ? 20 : 0;
 
   // Pre-measure left column width in "text" mode so right column sits close & spacious (no awkward dead gap!)
   let displayLines: string[] = [];
@@ -617,6 +623,8 @@ export const VisualSignPdfWorkspace: React.FC<VisualSignPdfWorkspaceProps> = ({
   const [pageInput, setPageInput] = useState("1");
   const [totalPages, setTotalPages] = useState(0);
   const [zoom, setZoom] = useState(1.0);
+  const [loupeEnabled, setLoupeEnabled] = useState(false);
+  const [loupePoint, setLoupePoint] = useState<ImageLoupePoint | null>(null);
   const [pageImg, setPageImg] = useState<string | null>(null);
   const [pagePts, setPagePts] = useState<{ width: number; height: number }>({
     width: 595,
@@ -658,6 +666,13 @@ export const VisualSignPdfWorkspace: React.FC<VisualSignPdfWorkspaceProps> = ({
   const [workingPdfPath, setWorkingPdfPath] = useState<string | null>(null);
   const [sessionSignatures, setSessionSignatures] = useState<SessionSignatureEntry[]>([]);
   const [lastSignedLocked, setLastSignedLocked] = useState(false);
+  const [docLockInfo, setDocLockInfo] = useState<{
+    locked: boolean;
+    signatureCount: number;
+    lockedBy: string | null;
+    lockPolicy: string | null;
+  }>({ locked: false, signatureCount: 0, lockedBy: null, lockPolicy: null });
+  const [existingVerify, setExistingVerify] = useState<PdfVerifySignaturesResult | null>(null);
   const effectivePdfPath = workingPdfPath ?? activeFile?.path ?? null;
 
   // Digital certificate (.pfx / .p12) state
@@ -725,24 +740,24 @@ export const VisualSignPdfWorkspace: React.FC<VisualSignPdfWorkspaceProps> = ({
     offsetY: number;
   } | null>(null);
 
-  // Compute exact Adobe-standard fixed corporate dimensions normalized to current PDF page
-  // Automatically shifts left/up on co-signatures so multiple signers don't stack on top of each other.
+  // Compute compact gov.br-standard fixed dimensions normalized to current PDF page
+  // Automatically distributes up to 3 signers per row so co-signatures stay neat above footers.
   const getCorporateFixedRect = (
     pts: { width: number; height: number } = pagePts
   ) => {
     const pw = Math.max(200, pts.width);
     const ph = Math.max(200, pts.height);
-    const wNorm = Math.min(0.42, Math.max(0.22, CERT_FIXED_PT_W / pw));
+    const wNorm = Math.min(0.36, Math.max(0.18, CERT_FIXED_PT_W / pw));
     const actualPtW = wNorm * pw;
     const actualPtH = actualPtW * (CERT_FIXED_PT_H / CERT_FIXED_PT_W);
-    const hNorm = Math.min(0.28, Math.max(0.055, actualPtH / ph));
-    const marginX = Math.min(0.08, CERT_AUTO_MARGIN_RIGHT_PT / pw);
-    const marginY = Math.min(0.1, CERT_AUTO_MARGIN_BOTTOM_PT / ph);
+    const hNorm = Math.min(0.24, Math.max(0.045, actualPtH / ph));
+    const marginX = Math.min(0.07, CERT_AUTO_MARGIN_RIGHT_PT / pw);
+    const marginY = Math.min(0.09, CERT_AUTO_MARGIN_BOTTOM_PT / ph);
     const slot = sessionSignatures.length;
-    const col = slot % 2;
-    const row = Math.floor(slot / 2);
-    const gapX = 0.025;
-    const gapY = 0.018;
+    const col = slot % 3;
+    const row = Math.floor(slot / 3);
+    const gapX = 0.02;
+    const gapY = 0.016;
     const autoX = Math.max(0.02, 1 - wNorm - marginX - col * (wNorm + gapX));
     const autoY = Math.max(0.02, 1 - hNorm - marginY - row * (hNorm + gapY));
     return { wNorm, hNorm, autoX, autoY };
@@ -771,6 +786,8 @@ export const VisualSignPdfWorkspace: React.FC<VisualSignPdfWorkspaceProps> = ({
         setTotalPages(0);
         setPlacements([]);
         setSelectedId(null);
+        setDocLockInfo({ locked: false, signatureCount: 0, lockedBy: null, lockPolicy: null });
+        setExistingVerify(null);
         return;
       }
       setLoadingPage(true);
@@ -780,9 +797,31 @@ export const VisualSignPdfWorkspace: React.FC<VisualSignPdfWorkspaceProps> = ({
       setSelectedId(null);
       setPageNum(1);
       setPageInput("1");
+      setExistingVerify(null);
       try {
-        const b64 = await api.readFileBase64(effectivePdfPath);
+        const [b64, inspectRes] = await Promise.all([
+          api.readFileBase64(effectivePdfPath),
+          api.pdfInspect(effectivePdfPath).catch(() => null),
+        ]);
         if (cancelled) return;
+        if (inspectRes) {
+          setDocLockInfo({
+            locked: Boolean(inspectRes.signature_locked),
+            signatureCount: inspectRes.signature_count ?? 0,
+            lockedBy: inspectRes.locked_by ?? null,
+            lockPolicy: inspectRes.lock_policy ?? null,
+          });
+          if ((inspectRes.signature_count ?? 0) > 0) {
+            api
+              .pdfVerifySignatures(effectivePdfPath)
+              .then((v) => {
+                if (!cancelled) setExistingVerify(v);
+              })
+              .catch(() => {});
+          }
+        } else {
+          setDocLockInfo({ locked: false, signatureCount: 0, lockedBy: null, lockPolicy: null });
+        }
         const doc = await pdfjsLib.getDocument({ data: base64ToUint8Array(b64) }).promise;
         if (cancelled) {
           doc.destroy();
@@ -816,7 +855,7 @@ export const VisualSignPdfWorkspace: React.FC<VisualSignPdfWorkspaceProps> = ({
         if (cancelled) return;
         const baseVp = page.getViewport({ scale: 1.0 });
         setPagePts({ width: baseVp.width, height: baseVp.height });
-        const vp = page.getViewport({ scale: 1.35 });
+        const vp = page.getViewport({ scale: 2.0 });
         const canvas = document.createElement("canvas");
         canvas.width = Math.max(1, Math.round(vp.width));
         canvas.height = Math.max(1, Math.round(vp.height));
@@ -878,7 +917,7 @@ export const VisualSignPdfWorkspace: React.FC<VisualSignPdfWorkspaceProps> = ({
 
   // Auto-place standardized fixed-size corporate signature at bottom-right when a certificate is selected in "auto" mode!
   useEffect(() => {
-    if (!certInfo || !activeFile || totalPages === 0 || !liveCertSealUrl) return;
+    if (!certInfo || !activeFile || totalPages === 0 || !liveCertSealUrl || docLockInfo.locked) return;
     if (certPositionMode !== "auto") return;
 
     const { wNorm, hNorm, autoX, autoY } = getCorporateFixedRect(pagePts);
@@ -923,7 +962,7 @@ export const VisualSignPdfWorkspace: React.FC<VisualSignPdfWorkspaceProps> = ({
       ];
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [certInfo?.thumbprint, activeFile?.path, totalPages, liveCertSealUrl, certPositionMode, pagePts.width, pagePts.height]);
+  }, [certInfo?.thumbprint, activeFile?.path, totalPages, liveCertSealUrl, certPositionMode, pagePts.width, pagePts.height, docLockInfo.locked]);
 
   // Keep appearance modal draft preview live
   useEffect(() => {
@@ -1174,8 +1213,14 @@ export const VisualSignPdfWorkspace: React.FC<VisualSignPdfWorkspaceProps> = ({
 
   const saveAppearanceModal = () => {
     setAppearance({ ...appearanceDraft });
-    if (certInfo && saveProfileOnSign) {
-      saveProfileForCurrentCert(appearanceDraft);
+    if (certInfo) {
+      if (saveProfileOnSign) {
+        saveProfileForCurrentCert(appearanceDraft);
+      } else if (loadedProfileForCert) {
+        removeCertProfile(certInfo);
+        setLoadedProfileForCert(false);
+        setCertProfilesVersion((v) => v + 1);
+      }
     }
     setAppearanceModalOpen(false);
   };
@@ -1265,7 +1310,8 @@ export const VisualSignPdfWorkspace: React.FC<VisualSignPdfWorkspaceProps> = ({
   const isCertSigningMode = Boolean(certInfo) && placementKind !== "drawn";
 
   const handleStagePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (e.button !== 0) return;
+    if (e.button !== 0 || docLockInfo.locked) return;
+    if (isCertSigningMode && certPositionMode === "invisible") return;
 
     if (isCertSigningMode && certInfo) {
       // Corporate digital certificate mode: ALWAYS uses standardized Adobe fixed dimensions!
@@ -1452,6 +1498,14 @@ export const VisualSignPdfWorkspace: React.FC<VisualSignPdfWorkspaceProps> = ({
 
   const handleSignAndSave = async () => {
     if (!activeFile || !effectivePdfPath) return;
+    if (docLockInfo.locked) {
+      setError(
+        `Este PDF já está bloqueado por assinatura digital${
+          docLockInfo.lockedBy ? ` de ${docLockInfo.lockedBy}` : ""
+        }. Nenhuma nova assinatura ou alteração é permitida.`
+      );
+      return;
+    }
     if (placements.length === 0 && !certInfo) {
       setError("Demarque ao menos uma área de assinatura no PDF ou valide um certificado digital.");
       return;
@@ -1461,11 +1515,12 @@ export const VisualSignPdfWorkspace: React.FC<VisualSignPdfWorkspaceProps> = ({
     setError(null);
     setJob(null);
     try {
-      let effectivePlacements = placements;
+      const isInvisibleCertSign = Boolean(certInfo && isCertSigningMode && certPositionMode === "invisible");
+      let effectivePlacements = isInvisibleCertSign ? [] : placements;
 
-      // Safety net: if signing with a certificate and user has no demarcated area yet,
-      // automatically place the standardized Adobe-style corporate signature at bottom-right!
-      if (effectivePlacements.length === 0 && certInfo) {
+      // Safety net: if signing with a certificate visually (auto/custom) and user has no demarcated area yet,
+      // automatically place the standardized gov.br-sized corporate signature at bottom-right!
+      if (!isInvisibleCertSign && effectivePlacements.length === 0 && certInfo) {
         const sealUrl =
           liveCertSealUrl ||
           (await buildCorporateSignaturePng(
@@ -1545,7 +1600,11 @@ export const VisualSignPdfWorkspace: React.FC<VisualSignPdfWorkspaceProps> = ({
         {
           id: `ss_${Date.now()}`,
           signer: signerLabel,
-          kindLabel: certInfo ? "Certificado digital" : "Desenho / Imagem",
+          kindLabel: certInfo
+            ? isInvisibleCertSign
+              ? "Certificado digital (invisível)"
+              : "Certificado digital"
+            : "Desenho / Imagem",
           at: new Date().toLocaleTimeString("pt-BR", {
             hour: "2-digit",
             minute: "2-digit",
@@ -1665,6 +1724,85 @@ export const VisualSignPdfWorkspace: React.FC<VisualSignPdfWorkspaceProps> = ({
             filters={[{ name: "PDF", extensions: ["pdf"] }]}
           />
 
+          {/* Live Cryptographic Verification Banner when loaded PDF already carries visible or invisible signatures */}
+          {activeFile && existingVerify && existingVerify.total_signatures > 0 && (
+            <div
+              className={`surface-card rounded-2xl px-4 py-3 border flex flex-wrap items-start justify-between gap-3 text-xs ${
+                existingVerify.overall_status === "tampered"
+                  ? "border-red-500/50 bg-red-500/8"
+                  : existingVerify.overall_status === "valid"
+                  ? "border-emerald-500/40 bg-emerald-500/5"
+                  : "border-blue-500/35 bg-blue-500/5"
+              }`}
+            >
+              <div className="flex items-start gap-2.5 min-w-0">
+                {existingVerify.overall_status === "tampered" ? (
+                  <ShieldAlert className="w-4 h-4 text-red-600 dark:text-red-400 shrink-0 mt-0.5" />
+                ) : (
+                  <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+                )}
+                <div className="space-y-1 min-w-0">
+                  <div className="flex flex-wrap items-center gap-1.5 font-semibold text-main">
+                    <span>
+                      {existingVerify.overall_status === "tampered"
+                        ? "Alerta: assinatura digital comprometida ou documento adulterado"
+                        : `${existingVerify.total_signatures} assinatura(s) digital(is) verificada(s) neste PDF`}
+                    </span>
+                    {existingVerify.invisible_count > 0 && (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 text-[10px] font-semibold">
+                        <EyeOff className="w-2.5 h-2.5" />
+                        {existingVerify.invisible_count} invisível(is)
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-[11px] text-sub leading-snug">
+                    {existingVerify.overall_summary}
+                  </p>
+                  <div className="flex flex-wrap gap-1.5 pt-0.5">
+                    {existingVerify.signatures.map((s) => (
+                      <span
+                        key={`${s.index}_${s.field_name}`}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full surface-subtle text-[10px] text-sub"
+                      >
+                        {s.crypto_valid && !s.modified_after_signing ? (
+                          <CheckCircle2 className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
+                        ) : (
+                          <ShieldAlert className="w-3 h-3 text-red-600 dark:text-red-400" />
+                        )}
+                        #{s.index} {s.signer_name}
+                        {s.is_invisible ? " (invisível)" : s.page_number ? ` (pág. ${s.page_number})` : ""}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Security banner whenever an already-locked PDF (DocMDP P=1 / FieldMDP All) is loaded */}
+          {activeFile && docLockInfo.locked && (
+            <div className="surface-card rounded-2xl px-4 py-3.5 border border-amber-500/45 bg-amber-500/5 flex items-start gap-3">
+              <Lock className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+              <div className="space-y-0.5 min-w-0 text-xs">
+                <div className="font-semibold text-main">
+                  Documento bloqueado por assinatura digital (Somente leitura)
+                </div>
+                <p className="text-[11px] text-sub leading-relaxed">
+                  {docLockInfo.lockedBy ? (
+                    <>
+                      Bloqueado por <strong className="text-main">{docLockInfo.lockedBy}</strong>
+                      {docLockInfo.signatureCount > 0
+                        ? ` (${docLockInfo.signatureCount} assinatura(s) no documento). `
+                        : ". "}
+                    </>
+                  ) : null}
+                  {docLockInfo.lockPolicy || "ISO 32000-1 DocMDP P=1 / FieldMDP All"} — novas
+                  assinaturas e alterações foram desativadas para preservar a validade criptográfica.
+                </p>
+              </div>
+            </div>
+          )}
+
           {/* Co-signing session indicator when chaining multiple signatures on the same PDF */}
           {activeFile && sessionSignatures.length > 0 && workingPdfPath && (
             <div className="surface-card rounded-2xl px-4 py-3 border border-blue-500/35 flex flex-wrap items-center justify-between gap-3">
@@ -1766,40 +1904,32 @@ export const VisualSignPdfWorkspace: React.FC<VisualSignPdfWorkspaceProps> = ({
               </div>
 
               <span className="text-[11px] font-medium text-[var(--accent-text)]">
-                {isCertSigningMode
-                  ? certPositionMode === "auto"
+                {docLockInfo.locked
+                  ? "Documento bloqueado por assinatura digital (somente leitura)"
+                  : isCertSigningMode
+                  ? certPositionMode === "invisible"
+                    ? "Assinatura invisível ativa • Nenhuma marca visual será inserida na página"
+                    : certPositionMode === "auto"
                     ? "Posição automática (canto inf. dir.) • Arraste a assinatura para ajustar"
-                    : "Clique na página ou arraste a assinatura (tamanho padrão corporativo)"
+                    : "Clique na página ou arraste a assinatura (tamanho padrão gov.br)"
                   : "Clique e arraste na página para demarcar a área da assinatura"}
               </span>
 
-              <div className="flex items-center gap-1">
-                <button
-                  type="button"
-                  disabled={zoom <= 0.75}
-                  onClick={() => setZoom((z) => Math.max(0.75, +(z - 0.15).toFixed(2)))}
-                  className="btn-secondary p-1.5 rounded-lg disabled:opacity-35 cursor-pointer"
-                >
-                  <ZoomOut className="w-3.5 h-3.5" />
-                </button>
-                <span className="text-[11px] text-sub w-10 text-center tabular-nums">
-                  {Math.round(zoom * 100)}%
-                </span>
-                <button
-                  type="button"
-                  disabled={zoom >= 1.5}
-                  onClick={() => setZoom((z) => Math.min(1.5, +(z + 0.15).toFixed(2)))}
-                  className="btn-secondary p-1.5 rounded-lg disabled:opacity-35 cursor-pointer"
-                >
-                  <ZoomIn className="w-3.5 h-3.5" />
-                </button>
-              </div>
+              <PdfZoomLoupeControls
+                zoom={zoom}
+                onChangeZoom={setZoom}
+                loupeEnabled={loupeEnabled}
+                onToggleLoupe={() => {
+                  setLoupeEnabled((v) => !v);
+                  setLoupePoint(null);
+                }}
+              />
             </div>
 
             {/* Interactive PDF Page Canvas */}
-            <div className="p-4 pb-8 bg-zinc-200/70 dark:bg-[#0b0b10] h-[78vh] min-h-[720px] max-h-[980px] overflow-auto flex justify-center items-start">
+            <div className="p-4 pb-8 bg-zinc-200/70 dark:bg-[#0b0b10] h-[78vh] min-h-[720px] max-h-[980px] overflow-auto flex items-start">
               {loadingPage && !pageImg ? (
-                <div className="py-24 flex items-center gap-2 text-xs text-sub">
+                <div className="py-24 flex items-center gap-2 text-xs text-sub mx-auto">
                   <Loader2 className="w-5 h-5 animate-spin text-[var(--accent-icon)]" />
                   Renderizando página do PDF...
                 </div>
@@ -1807,11 +1937,33 @@ export const VisualSignPdfWorkspace: React.FC<VisualSignPdfWorkspaceProps> = ({
                 pageImg && (
                   <div
                     ref={stageRef}
-                    onPointerDown={handleStagePointerDown}
+                    onPointerDown={(ev) => {
+                      if (loupeEnabled) return;
+                      handleStagePointerDown(ev);
+                    }}
                     onPointerMove={handleStagePointerMove}
                     onPointerUp={handleStagePointerUp}
+                    onMouseMove={(ev) => {
+                      if (!loupeEnabled || !stageRef.current) return;
+                      const r = stageRef.current.getBoundingClientRect();
+                      setLoupePoint({
+                        x: ev.clientX - r.left,
+                        y: ev.clientY - r.top,
+                        cx: r.width / 2,
+                        cy: r.height / 2,
+                        baseW: r.width,
+                        baseH: r.height,
+                      });
+                    }}
+                    onMouseLeave={() => setLoupePoint(null)}
                     style={{ width: `${Math.round(zoom * 100)}%`, maxWidth: `${Math.round(zoom * 780)}px` }}
-                    className="relative h-fit self-start bg-white rounded-md shadow-lg border border-black/15 cursor-crosshair select-none touch-none shrink-0"
+                    className={`relative h-fit self-start mx-auto bg-white rounded-md shadow-lg border border-black/15 select-none touch-none shrink-0 ${
+                      loupeEnabled
+                        ? "cursor-zoom-in"
+                        : docLockInfo.locked || (isCertSigningMode && certPositionMode === "invisible")
+                        ? "cursor-default"
+                        : "cursor-crosshair"
+                    }`}
                   >
                     <img
                       src={pageImg}
@@ -1819,6 +1971,9 @@ export const VisualSignPdfWorkspace: React.FC<VisualSignPdfWorkspaceProps> = ({
                       draggable={false}
                       className="w-full h-auto block pointer-events-none rounded-md"
                     />
+                    {loupeEnabled && (
+                      <PdfImageLoupeLens src={pageImg} point={loupePoint} />
+                    )}
 
                     {/* Existing Demarcated Signature Areas on this page (draggable!) */}
                     {visibleOnPage.map(({ item, pages }) => {
@@ -2259,8 +2414,8 @@ export const VisualSignPdfWorkspace: React.FC<VisualSignPdfWorkspaceProps> = ({
                     </div>
                   </div>
 
-                  {/* Live Corporate Transparent Seal Preview + Customize Appearance Button (Adobe Style) */}
-                  {liveCertSealUrl && (
+                  {/* Live Corporate Transparent Seal Preview + Customize Appearance Button (hidden in Invisible mode) */}
+                  {certPositionMode !== "invisible" && liveCertSealUrl && (
                     <div className="space-y-1.5 pt-1 border-t border-subtle">
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-[10px] font-medium text-muted">
@@ -2300,35 +2455,81 @@ export const VisualSignPdfWorkspace: React.FC<VisualSignPdfWorkspaceProps> = ({
                     </div>
                   )}
 
-                  {/* Position Mode: Automated Bottom-Right vs Custom Click/Drag (always fixed Adobe corporate size!) */}
+                  {/* Position Mode: Automated Bottom-Right vs Custom Click/Drag vs Invisible (No visual mark!) */}
                   <div className="space-y-1.5 pt-1 border-t border-subtle">
                     <div className="flex items-center justify-between">
                       <span className="text-[10px] font-medium text-muted">
-                        Posição na página (tamanho fixo corporativo):
+                        Modo de exibição da assinatura:
                       </span>
                     </div>
-                    <div className="grid grid-cols-2 gap-1 text-[11px]">
+                    <div className="grid grid-cols-3 gap-1 text-[11px]">
                       <button
                         type="button"
                         onClick={applyAutoBottomRight}
-                        className={`inline-flex items-center justify-center gap-1 py-1.5 px-2 rounded-lg cursor-pointer transition ${
+                        className={`inline-flex items-center justify-center gap-1 py-1.5 px-1.5 rounded-lg cursor-pointer transition ${
                           certPositionMode === "auto" ? "tab-btn-active" : "tab-btn"
                         }`}
                       >
                         <Sparkles className="w-3 h-3 shrink-0" />
-                        Automática
+                        Auto
                       </button>
                       <button
                         type="button"
                         onClick={() => setCertPositionMode("custom")}
-                        className={`inline-flex items-center justify-center gap-1 py-1.5 px-2 rounded-lg cursor-pointer transition ${
+                        className={`inline-flex items-center justify-center gap-1 py-1.5 px-1.5 rounded-lg cursor-pointer transition ${
                           certPositionMode === "custom" ? "tab-btn-active" : "tab-btn"
                         }`}
                       >
                         <Crosshair className="w-3 h-3 shrink-0" />
-                        Personalizada
+                        Livre
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCertPositionMode("invisible");
+                          setPlacements((prev) =>
+                            prev.filter(
+                              (p) => p.kind !== "cert_seal" && p.kind !== "drawn_and_cert"
+                            )
+                          );
+                        }}
+                        title="Assina criptograficamente o PDF sem inserir nenhuma marca visual na página"
+                        className={`inline-flex items-center justify-center gap-1 py-1.5 px-1.5 rounded-lg cursor-pointer transition ${
+                          certPositionMode === "invisible" ? "tab-btn-active" : "tab-btn"
+                        }`}
+                      >
+                        <EyeOff className="w-3 h-3 shrink-0" />
+                        Invisível
                       </button>
                     </div>
+
+                    {certPositionMode === "invisible" && (
+                      <div className="rounded-xl bg-indigo-500/8 border border-indigo-500/25 p-2.5 space-y-2 text-[10px] text-sub">
+                        <div className="flex items-start gap-1.5 text-indigo-700 dark:text-indigo-300 font-medium leading-snug">
+                          <EyeOff className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                          <span>
+                            Nenhuma marca visual será inserida na página. A assinatura PAdES/PKCS#7
+                            ficará gravada apenas nos metadados criptográficos do PDF.
+                          </span>
+                        </div>
+                        <div className="space-y-1.5 pt-1">
+                          <input
+                            type="text"
+                            value={certReason}
+                            onChange={(e) => setCertReason(e.target.value)}
+                            placeholder="Motivo (nos metadados da assinatura)"
+                            className="field-input w-full px-2.5 py-1.5 text-[11px]"
+                          />
+                          <input
+                            type="text"
+                            value={certLocation}
+                            onChange={(e) => setCertLocation(e.target.value)}
+                            placeholder="Localização (nos metadados da assinatura)"
+                            className="field-input w-full px-2.5 py-1.5 text-[11px]"
+                          />
+                        </div>
+                      </div>
+                    )}
                   </div>
                 </div>
               )}
@@ -2483,66 +2684,52 @@ export const VisualSignPdfWorkspace: React.FC<VisualSignPdfWorkspaceProps> = ({
                 </div>
               )}
 
-              {/* Final Action Button + Save Profile Option + Optional Adobe-Style Document Lock */}
+              {/* Final Action Button + Optional ISO 32000-1 Document Lock */}
               <div className="pt-2 border-t border-subtle flex flex-col gap-2.5">
-                {certInfo && (
-                  <>
-                    <label
-                      className="flex items-start gap-2.5 text-[11px] text-sub cursor-pointer select-none"
-                      title="Salva a aparência, desenho/imagem, motivo e localização neste PC para carregar automaticamente na próxima vez que usar este certificado"
-                    >
-                      <input
-                        type="checkbox"
-                        checked={saveProfileOnSign}
-                        onChange={(e) => setSaveProfileOnSign(e.target.checked)}
-                        className="mt-0.5 shrink-0 accent-blue-600"
-                      />
-                      <span className="leading-snug">
-                        <strong className="text-main font-medium block">
-                          Salvar estas configurações para uso posterior
-                        </strong>
-                        <span className="text-[10px] text-muted">
-                          Lembra aparência, desenho/imagem e dados para este certificado neste PC
-                        </span>
+                {certInfo && !docLockInfo.locked && (
+                  <label
+                    className="flex items-start gap-2.5 text-[11px] text-sub cursor-pointer select-none"
+                    title="Certifica e grava bloqueio ISO 32000-1 (DocMDP P=1 / FieldMDP All / SigFieldLock) impedindo novas edições, preenchimentos ou assinaturas"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={lockDocument}
+                      onChange={(e) => setLockDocument(e.target.checked)}
+                      className="mt-0.5 shrink-0 accent-blue-600"
+                    />
+                    <span className="leading-snug">
+                      <strong className="text-main font-medium block">
+                        Bloquear o documento após assinar
+                      </strong>
+                      <span className="text-[10px] text-muted">
+                        Certifica e trava alterações, campos e novas assinaturas (ISO 32000-1 • use no último signatário)
                       </span>
-                    </label>
-
-                    <label
-                      className="flex items-start gap-2.5 text-[11px] text-sub cursor-pointer select-none"
-                      title="Grava bloqueio DocMDP/FieldMDP impedindo novas edições ou assinaturas (use apenas no último signatário)"
-                    >
-                      <input
-                        type="checkbox"
-                        checked={lockDocument}
-                        onChange={(e) => setLockDocument(e.target.checked)}
-                        className="mt-0.5 shrink-0 accent-blue-600"
-                      />
-                      <span className="leading-snug">
-                        <strong className="text-main font-medium block">
-                          Bloquear o documento após assinar
-                        </strong>
-                        <span className="text-[10px] text-muted">
-                          Impede novas alterações ou assinaturas (ideal para o último signatário)
-                        </span>
-                      </span>
-                    </label>
-                  </>
+                    </span>
+                  </label>
                 )}
 
                 <button
                   type="button"
-                  disabled={busy || (placements.length === 0 && !certInfo)}
+                  disabled={busy || docLockInfo.locked || (placements.length === 0 && !certInfo)}
                   onClick={handleSignAndSave}
-                  className="btn-primary w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl text-xs cursor-pointer"
+                  className="btn-primary w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl text-xs cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
                 >
                   {busy ? (
                     <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : docLockInfo.locked ? (
+                    <Lock className="w-4 h-4" />
                   ) : certInfo ? (
                     <Award className="w-4 h-4" />
                   ) : (
                     <PenTool className="w-4 h-4" />
                   )}
-                  {certInfo ? "Assinar com certificado" : "Assinar PDF"}
+                  {docLockInfo.locked
+                    ? "Documento bloqueado (somente leitura)"
+                    : certInfo && isCertSigningMode && certPositionMode === "invisible"
+                    ? "Assinar invisivelmente com certificado"
+                    : certInfo
+                    ? "Assinar com certificado"
+                    : "Assinar PDF"}
                 </button>
               </div>
             </div>
@@ -2763,10 +2950,7 @@ export const VisualSignPdfWorkspace: React.FC<VisualSignPdfWorkspaceProps> = ({
                 </div>
 
                 {/* Contextual Quick Actions for Draw / Image */}
-                <div className="flex items-center justify-between text-xs min-h-[20px]">
-                  <span className="text-[11px] text-muted">
-                    Fundo 100% transparente • Tamanho corporativo fixo (padrão Adobe)
-                  </span>
+                <div className="flex items-center justify-end text-xs min-h-[20px]">
                   <div className="flex items-center gap-3">
                     {appearanceDraft.graphicMode === "draw" && (
                       <>
