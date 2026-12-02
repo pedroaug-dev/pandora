@@ -82,6 +82,7 @@ pub fn run() {
             commands::pdf_annotate,
             commands::pdf_inspect_certificate,
             commands::pdf_list_machine_certificates,
+            commands::pdf_verify_signatures,
             commands::pdf_sign_document,
             commands::pdf_protect_unlock,
             commands::office_to_pdf,

@@ -21,7 +21,8 @@ use crate::engines::{
     pdf_engine::{
         self, CertificateInfo, ImagesToPdfOptions, PageOrderSpec, PdfCompressOptions,
         PdfCropOptions, PdfDiffResult, PdfFormField, PdfFormFillItem, PdfInspectResult,
-        PdfOcrOutput, PdfStampOptions, PdfVisualOverlay, RenderedPageInput,
+        PdfOcrOutput, PdfStampOptions, PdfVerifySignaturesResult, PdfVisualOverlay,
+        RenderedPageInput,
     },
     pipeline_engine,
 };
@@ -596,9 +597,28 @@ pub async fn html_to_pdf(
             Some(path) => PathBuf::from(path),
             None => {
                 let staging = rt.create_scoped_temp_dir("html_pdf")?;
-                if !is_raw_html && !source.starts_with("http://") && !source.starts_with("https://") {
-                    let base = clean_stem(Path::new(&source), "pagina");
+                let trimmed = source.trim();
+                if !is_raw_html && Path::new(trimmed).is_file() {
+                    let base = clean_stem(Path::new(trimmed), "pagina");
                     staging.join(format!("{}.pdf", base))
+                } else if !is_raw_html && office::looks_like_web_url(trimmed) {
+                    let host_raw = trimmed
+                        .trim_start_matches("https://")
+                        .trim_start_matches("http://")
+                        .split('/')
+                        .next()
+                        .unwrap_or("pagina");
+                    let host_clean: String = host_raw
+                        .chars()
+                        .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
+                        .collect();
+                    let host_trim = host_clean.trim_matches('_');
+                    let prefix = if host_trim.is_empty() { "pagina_web" } else { host_trim };
+                    staging.join(format!(
+                        "{}_{}.pdf",
+                        prefix,
+                        chrono::Local::now().format("%Y%m%d_%H%M%S")
+                    ))
                 } else {
                     staging.join(format!(
                         "pagina_html_{}.pdf",
@@ -836,6 +856,17 @@ pub async fn pdf_inspect_certificate(
 #[tauri::command]
 pub async fn pdf_list_machine_certificates() -> PandoraResult<Vec<CertificateInfo>> {
     tokio::task::spawn_blocking(pdf_engine::list_windows_personal_certificates)
+        .await
+        .map_err(|e| PandoraError::Pdf(e.to_string()))?
+}
+
+#[tauri::command]
+pub async fn pdf_verify_signatures(
+    state: State<'_, AppState>,
+    path: String,
+) -> PandoraResult<PdfVerifySignaturesResult> {
+    let rt = Arc::clone(&state.runtime);
+    tokio::task::spawn_blocking(move || pdf_engine::verify_pdf_signatures(Path::new(&path), &rt))
         .await
         .map_err(|e| PandoraError::Pdf(e.to_string()))?
 }
