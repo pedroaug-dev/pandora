@@ -145,6 +145,60 @@ export interface PdfInspectResult {
   creator: string | null;
   producer: string | null;
   pages: PdfPageInfo[];
+  signature_count: number;
+  signature_locked: boolean;
+  locked_by: string | null;
+  lock_policy: string | null;
+}
+
+export interface PdfSignatureVerificationEntry {
+  index: number;
+  field_name: string;
+  is_invisible: boolean;
+  page_number: number | null;
+  signer_name: string;
+  subject_dn: string;
+  issuer_cn: string;
+  serial_number: string;
+  thumbprint_sha256: string;
+  valid_from: string;
+  valid_to: string;
+  signed_at: string | null;
+  reason: string | null;
+  location: string | null;
+  sub_filter: string;
+  digest_algorithm: string;
+  is_pades_scv2: boolean;
+  chain_count: number;
+  crypto_valid: boolean;
+  covers_whole_document: boolean;
+  modified_after_signing: boolean;
+  doc_mdp_level: number | null;
+  field_mdp_all: boolean;
+  locks_document: boolean;
+  cert_trusted_by_os: boolean;
+  cert_chain_status: string;
+  status: "valid" | "valid_untrusted_ca" | "tampered" | "invalid";
+  status_summary: string;
+  byte_range: [number, number, number, number];
+}
+
+export interface PdfVerifySignaturesResult {
+  path: string;
+  name: string;
+  file_size: number;
+  sha256_file: string;
+  total_signatures: number;
+  visible_count: number;
+  invisible_count: number;
+  valid_crypto_count: number;
+  tampered_count: number;
+  is_locked: boolean;
+  locked_by: string | null;
+  lock_policy: string | null;
+  overall_status: "valid" | "valid_untrusted_ca" | "tampered" | "unsigned";
+  overall_summary: string;
+  signatures: PdfSignatureVerificationEntry[];
 }
 
 export interface PageOrderSpec {
