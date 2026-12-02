@@ -28,6 +28,7 @@ import type {
   PdfInspectResult,
   PdfOcrOutput,
   PdfStampOptions,
+  PdfVerifySignaturesResult,
   PdfVisualOverlay,
   QrGenerateResult,
   Recipe,
@@ -208,6 +209,8 @@ export const api = {
     invoke<CertificateInfo>("pdf_inspect_certificate", { certPath, password }),
   pdfListMachineCertificates: () =>
     invoke<CertificateInfo[]>("pdf_list_machine_certificates"),
+  pdfVerifySignatures: (path: string) =>
+    invoke<PdfVerifySignaturesResult>("pdf_verify_signatures", { path }),
   pdfSignDocument: (args: {
     inputPath: string;
     overlays: PdfVisualOverlay[];

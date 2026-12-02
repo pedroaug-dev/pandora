@@ -55,10 +55,12 @@ import {
 import { useToasts } from "@/context/ToastContext";
 import { DropZoneCard } from "@/components/DropZoneCard";
 import { JobResultBanner } from "@/components/JobResultBanner";
+import { PandoraSelect } from "@/components/PandoraSelect";
 import { BatchProgressBar, SkeletonThumbGrid } from "@/components/SkeletonLoader";
 import { VisualRotatePdfWorkspace } from "@/components/VisualRotatePdfWorkspace";
 import { VisualSplitPdfWorkspace } from "@/components/VisualSplitPdfWorkspace";
 import { VisualSignPdfWorkspace } from "@/components/VisualSignPdfWorkspace";
+import { VisualVerifyPdfWorkspace } from "@/components/VisualVerifyPdfWorkspace";
 import { VisualEditPdfWorkspace } from "@/components/VisualEditPdfWorkspace";
 import { VisualRedactPdfWorkspace } from "@/components/VisualRedactPdfWorkspace";
 import { VisualWatermarkPdfWorkspace } from "@/components/VisualWatermarkPdfWorkspace";
@@ -102,6 +104,7 @@ export type PdfToolId =
   | "unlock"
   | "protect"
   | "sign"
+  | "verify_pdf"
   | "redact"
   | "compare";
 
@@ -286,9 +289,10 @@ export const PdfStudioView: React.FC<PdfStudioViewProps> = ({
   const [cropRight, setCropRight] = useState("10");
   const [cropRanges, setCropRanges] = useState("");
 
-  // Dedicated Visual Editor / Signer / LGPD Redaction file states
+  // Dedicated Visual Editor / Signer / Verifier / LGPD Redaction file states
   const [editFiles, setEditFiles] = useState<FileEntryInfo[]>([]);
   const [signFiles, setSignFiles] = useState<FileEntryInfo[]>([]);
+  const [verifyFiles, setVerifyFiles] = useState<FileEntryInfo[]>([]);
   const [redactFiles, setRedactFiles] = useState<FileEntryInfo[]>([]);
 
   // Forms
@@ -354,6 +358,7 @@ export const PdfStudioView: React.FC<PdfStudioViewProps> = ({
     else if (active === "crop") setCropFile(initialFiles.slice(0, 1));
     else if (active === "edit_pdf") setEditFiles(initialFiles.slice(0, 1));
     else if (active === "sign") setSignFiles(initialFiles.slice(0, 1));
+    else if (active === "verify_pdf") setVerifyFiles(initialFiles.slice(0, 1));
     else if (active === "redact") setRedactFiles(initialFiles.slice(0, 1));
     else if (active === "forms") setFormsFile(initialFiles.slice(0, 1));
     else if (active === "protect" || active === "unlock") setLockFile(initialFiles.slice(0, 1));
@@ -1141,18 +1146,16 @@ export const PdfStudioView: React.FC<PdfStudioViewProps> = ({
           <div className="surface-card rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2 text-xs">
               <span className="text-sub">Idioma OCR:</span>
-              <select
+              <PandoraSelect
                 value={ocrLang}
-                onChange={(e) => setOcrLang(e.target.value)}
-                className="field-input px-2.5 py-1.5 text-xs"
-              >
-                <option value="">Automático (Windows)</option>
-                {ocrLangs.map((l) => (
-                  <option key={l} value={l}>
-                    {l}
-                  </option>
-                ))}
-              </select>
+                onChange={(val) => setOcrLang(val)}
+                options={[
+                  { value: "", label: "Automático (Windows)" },
+                  ...ocrLangs.map((l) => ({ value: l, label: l })),
+                ]}
+                size="sm"
+                className="min-w-[170px]"
+              />
             </div>
 
             <button
@@ -1247,15 +1250,17 @@ export const PdfStudioView: React.FC<PdfStudioViewProps> = ({
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
               <div>
                 <label className="text-muted block mb-1">Formato da página</label>
-                <select
+                <PandoraSelect
                   value={pageSize}
-                  onChange={(e) => setPageSize(e.target.value as "a4" | "letter" | "fit")}
-                  className="field-input w-full px-2.5 py-1.5"
-                >
-                  <option value="a4">A4</option>
-                  <option value="letter">Carta</option>
-                  <option value="fit">Ajustar à imagem</option>
-                </select>
+                  onChange={(val) => setPageSize(val as "a4" | "letter" | "fit")}
+                  options={[
+                    { value: "a4", label: "A4" },
+                    { value: "letter", label: "Carta" },
+                    { value: "fit", label: "Ajustar à imagem" },
+                  ]}
+                  size="sm"
+                  className="w-full"
+                />
               </div>
               <div>
                 <label className="text-muted block mb-1">Margem (mm)</label>
@@ -1426,13 +1431,23 @@ export const PdfStudioView: React.FC<PdfStudioViewProps> = ({
             )}
 
             {htmlMode === "url" && (
-              <input
-                type="url"
-                value={htmlUrl}
-                onChange={(e) => setHtmlUrl(e.target.value)}
-                placeholder="https://exemplo.com.br"
-                className="field-input w-full px-3 py-2 text-xs"
-              />
+              <div className="space-y-1.5">
+                <input
+                  type="url"
+                  value={htmlUrl}
+                  onChange={(e) => setHtmlUrl(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && htmlUrl.trim() && !busy) {
+                      runAction(() => api.htmlToPdf(htmlUrl.trim(), false, null));
+                    }
+                  }}
+                  placeholder="https://exemplo.com.br ou www.site.com.br"
+                  className="field-input w-full px-3 py-2 text-xs"
+                />
+                <p className="text-[11px] text-muted">
+                  Aceita endereços públicos com ou sem <span className="font-mono">https://</span> (pressione Enter para converter).
+                </p>
+              </div>
             )}
           </div>
         </div>
@@ -1451,26 +1466,30 @@ export const PdfStudioView: React.FC<PdfStudioViewProps> = ({
             <div className="flex flex-wrap items-center gap-3 text-xs">
               <div className="flex items-center gap-1.5">
                 <span className="text-sub">Formato:</span>
-                <select
+                <PandoraSelect
                   value={jpgFormat}
-                  onChange={(e) => setJpgFormat(e.target.value as "jpg" | "png")}
-                  className="field-input px-2.5 py-1.5"
-                >
-                  <option value="jpg">JPG</option>
-                  <option value="png">PNG</option>
-                </select>
+                  onChange={(val) => setJpgFormat(val as "jpg" | "png")}
+                  options={[
+                    { value: "jpg", label: "JPG" },
+                    { value: "png", label: "PNG" },
+                  ]}
+                  size="sm"
+                  className="min-w-[84px]"
+                />
               </div>
               <div className="flex items-center gap-1.5">
                 <span className="text-sub">Qualidade:</span>
-                <select
-                  value={jpgScale}
-                  onChange={(e) => setJpgScale(Number(e.target.value))}
-                  className="field-input px-2.5 py-1.5"
-                >
-                  <option value={1.5}>Normal (150 DPI)</option>
-                  <option value={2.0}>Alta (200 DPI)</option>
-                  <option value={2.5}>Ultra (250 DPI)</option>
-                </select>
+                <PandoraSelect
+                  value={String(jpgScale)}
+                  onChange={(val) => setJpgScale(Number(val))}
+                  options={[
+                    { value: "1.5", label: "Normal (150 DPI)" },
+                    { value: "2", label: "Alta (200 DPI)" },
+                    { value: "2.5", label: "Ultra (250 DPI)" },
+                  ]}
+                  size="sm"
+                  className="min-w-[148px]"
+                />
               </div>
             </div>
 
@@ -1678,24 +1697,26 @@ export const PdfStudioView: React.FC<PdfStudioViewProps> = ({
               </div>
               <div>
                 <label className="text-muted block mb-1">Posição na página</label>
-                <select
+                <PandoraSelect
                   value={pageNumPos}
-                  onChange={(e) =>
+                  onChange={(val) =>
                     setPageNumPos(
-                      e.target.value as
+                      val as
                         | "bottom_center"
                         | "bottom_right"
                         | "bottom_left"
                         | "top_right"
                     )
                   }
-                  className="field-input w-full px-2.5 py-1.5"
-                >
-                  <option value="bottom_center">Rodapé — Centro</option>
-                  <option value="bottom_right">Rodapé — Direita</option>
-                  <option value="bottom_left">Rodapé — Esquerda</option>
-                  <option value="top_right">Cabeçalho — Direita</option>
-                </select>
+                  options={[
+                    { value: "bottom_center", label: "Rodapé — Centro" },
+                    { value: "bottom_right", label: "Rodapé — Direita" },
+                    { value: "bottom_left", label: "Rodapé — Esquerda" },
+                    { value: "top_right", label: "Cabeçalho — Direita" },
+                  ]}
+                  size="sm"
+                  className="w-full"
+                />
               </div>
               <div>
                 <label className="text-muted block mb-1">Prefixo Bates jurídico (opcional)</label>
@@ -1867,12 +1888,20 @@ export const PdfStudioView: React.FC<PdfStudioViewProps> = ({
         />
       )}
 
-      {/* ==================== 17B. ASSINAR PDF (DESENHO EXPANDIDO + CERTIFICADO DIGITAL) ==================== */}
+      {/* ==================== 17B. ASSINAR PDF (VISUAL, INVISÍVEL + CERTIFICADO DIGITAL) ==================== */}
       {tool === "sign" && (
         <VisualSignPdfWorkspace
           files={signFiles}
           onChangeFiles={setSignFiles}
           onJobDone={onJobDone}
+        />
+      )}
+
+      {/* ==================== 17B2. VALIDAR ASSINATURAS DIGITAIS (VISÍVEIS & INVISÍVEIS) ==================== */}
+      {tool === "verify_pdf" && (
+        <VisualVerifyPdfWorkspace
+          files={verifyFiles}
+          onChangeFiles={setVerifyFiles}
         />
       )}
 
