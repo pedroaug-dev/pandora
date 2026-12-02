@@ -32,6 +32,7 @@ import {
 import { useToasts } from "@/context/ToastContext";
 import { DropZoneCard } from "@/components/DropZoneCard";
 import { JobResultBanner } from "@/components/JobResultBanner";
+import { PandoraSelect } from "@/components/PandoraSelect";
 import { BatchProgressBar } from "@/components/SkeletonLoader";
 
 type ToolTab = "data" | "ocr" | "privacy" | "duplicates" | "rename" | "qr";
@@ -187,19 +188,20 @@ export const ToolsDataView: React.FC<ToolsDataViewProps> = ({
           <div className="surface-card rounded-xl p-4 flex flex-wrap items-center justify-between gap-4 text-xs">
             <div className="flex flex-wrap items-center gap-3">
               <span className="text-sub">Formato de saída:</span>
-              <select
+              <PandoraSelect
                 value={dataTarget}
-                onChange={(e) => setDataTarget(e.target.value as typeof dataTarget)}
-                className="field-input px-3 py-2"
-              >
-                <option value="xlsx">Excel (.xlsx)</option>
-                <option value="csv">CSV</option>
-                <option value="json">JSON</option>
-                <option value="yaml">YAML</option>
-                <option value="xml">XML</option>
-                <option value="md">Markdown</option>
-                <option value="html">Tabela HTML</option>
-              </select>
+                onChange={(val) => setDataTarget(val as typeof dataTarget)}
+                options={[
+                  { value: "xlsx", label: "Excel (.xlsx)" },
+                  { value: "csv", label: "CSV" },
+                  { value: "json", label: "JSON" },
+                  { value: "yaml", label: "YAML" },
+                  { value: "xml", label: "XML" },
+                  { value: "md", label: "Markdown" },
+                  { value: "html", label: "Tabela HTML" },
+                ]}
+                className="min-w-[160px]"
+              />
               {dataTarget === "csv" && (
                 <label className="inline-flex items-center gap-2 text-sub cursor-pointer">
                   <input
@@ -254,17 +256,15 @@ export const ToolsDataView: React.FC<ToolsDataViewProps> = ({
               <div className="text-xs text-muted mt-0.5">Reconhecimento offline nativo do Windows</div>
             </div>
             <div className="flex items-center gap-2">
-              <select
+              <PandoraSelect
                 value={ocrLang}
-                onChange={(e) => setOcrLang(e.target.value)}
-                className="field-input px-3 py-2"
-              >
-                {ocrLangs.map((l) => (
-                  <option key={l} value={l}>
-                    {l === "auto" ? "Automático" : l}
-                  </option>
-                ))}
-              </select>
+                onChange={(val) => setOcrLang(val)}
+                options={ocrLangs.map((l) => ({
+                  value: l,
+                  label: l === "auto" ? "Automático" : l,
+                }))}
+                className="min-w-[160px]"
+              />
               <button
                 type="button"
                 disabled={busy}
@@ -544,16 +544,19 @@ export const ToolsDataView: React.FC<ToolsDataViewProps> = ({
               onChange={(e) => setRenOpts({ ...renOpts, replace_text: e.target.value })}
               className="field-input px-3 py-2"
             />
-            <select
+            <PandoraSelect
               value={renOpts.case_mode}
-              onChange={(e) => setRenOpts({ ...renOpts, case_mode: e.target.value as BatchRenameOptions["case_mode"] })}
-              className="field-input px-3 py-2"
-            >
-              <option value="keep">Manter formato</option>
-              <option value="lower">minúsculas</option>
-              <option value="upper">MAIÚSCULAS</option>
-              <option value="slug">padrao-sem-acento</option>
-            </select>
+              onChange={(val) =>
+                setRenOpts({ ...renOpts, case_mode: val as BatchRenameOptions["case_mode"] })
+              }
+              options={[
+                { value: "keep", label: "Manter formato" },
+                { value: "lower", label: "minúsculas" },
+                { value: "upper", label: "MAIÚSCULAS" },
+                { value: "slug", label: "padrao-sem-acento" },
+              ]}
+              className="min-w-[180px]"
+            />
             <label className="inline-flex items-center gap-2 text-sub cursor-pointer">
               <input
                 type="checkbox"

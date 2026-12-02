@@ -10,6 +10,7 @@ import {
 import { useToasts } from "@/context/ToastContext";
 import { DropZoneCard } from "@/components/DropZoneCard";
 import { JobResultBanner } from "@/components/JobResultBanner";
+import { PandoraSelect } from "@/components/PandoraSelect";
 import { BatchProgressBar } from "@/components/SkeletonLoader";
 
 interface ArchiveViewProps {
@@ -207,15 +208,16 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
             <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
               <div>
                 <label className="text-[11px] text-muted block mb-1">Formato</label>
-                <select
+                <PandoraSelect
                   value={format}
-                  onChange={(e) => setFormat(e.target.value as "zip" | "7z" | "tar.gz")}
-                  className="field-input w-full px-3 py-2"
-                >
-                  <option value="zip">ZIP (Universal)</option>
-                  <option value="7z">7Z (Máxima compressão)</option>
-                  <option value="tar.gz">TAR.GZ</option>
-                </select>
+                  onChange={(val) => setFormat(val as "zip" | "7z" | "tar.gz")}
+                  options={[
+                    { value: "zip", label: "ZIP (Universal)" },
+                    { value: "7z", label: "7Z (Máxima compressão)" },
+                    { value: "tar.gz", label: "TAR.GZ" },
+                  ]}
+                  className="w-full"
+                />
               </div>
 
               <div>
@@ -243,16 +245,18 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
                   className="field-input w-full px-3 py-2"
                 />
                 {format === "zip" && password.trim().length > 0 && (
-                  <select
+                  <PandoraSelect
                     value={encryptionMode}
-                    onChange={(e) =>
-                      setEncryptionMode(e.target.value as "zipcrypto" | "aes256")
+                    onChange={(val) =>
+                      setEncryptionMode(val as "zipcrypto" | "aes256")
                     }
-                    className="field-input w-full px-2 py-1 mt-1.5 text-[11px]"
-                  >
-                    <option value="zipcrypto">Compatível com Windows Explorer (padrão)</option>
-                    <option value="aes256">AES-256 (extrair via Pandora / 7-Zip / WinRAR)</option>
-                  </select>
+                    options={[
+                      { value: "zipcrypto", label: "Compatível com Windows Explorer (padrão)" },
+                      { value: "aes256", label: "AES-256 (extrair via Pandora / 7-Zip / WinRAR)" },
+                    ]}
+                    size="sm"
+                    className="w-full mt-1.5"
+                  />
                 )}
               </div>
 

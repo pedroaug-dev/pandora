@@ -10,6 +10,7 @@ import { api, extractErrorMessage, formatBytes } from "@/services/tauriApi";
 import { useToasts } from "@/context/ToastContext";
 import { DropZoneCard } from "@/components/DropZoneCard";
 import { JobResultBanner } from "@/components/JobResultBanner";
+import { PandoraSelect } from "@/components/PandoraSelect";
 import { BatchProgressBar } from "@/components/SkeletonLoader";
 
 interface MediaStudioViewProps {
@@ -192,54 +193,53 @@ export const MediaStudioView: React.FC<MediaStudioViewProps> = ({
           <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
             <div>
               <label className="text-[11px] text-muted block mb-1">Formato</label>
-              <select
+              <PandoraSelect
                 value={targetFormat}
-                onChange={(e) => setTargetFormat(e.target.value)}
-                className="field-input w-full px-3 py-2"
-              >
-                <optgroup label="Vídeo">
-                  <option value="mp4">MP4 (H.264)</option>
-                  <option value="mkv">MKV</option>
-                  <option value="webm">WebM</option>
-                  <option value="mov">MOV</option>
-                  <option value="avi">AVI</option>
-                </optgroup>
-                <optgroup label="Áudio">
-                  <option value="mp3">MP3</option>
-                  <option value="aac">AAC</option>
-                  <option value="wav">WAV</option>
-                  <option value="flac">FLAC</option>
-                  <option value="ogg">OGG</option>
-                  <option value="opus">OPUS</option>
-                </optgroup>
-              </select>
+                onChange={(val) => setTargetFormat(val)}
+                options={[
+                  { value: "mp4", label: "MP4 (H.264)", group: "Vídeo" },
+                  { value: "mkv", label: "MKV", group: "Vídeo" },
+                  { value: "webm", label: "WebM", group: "Vídeo" },
+                  { value: "mov", label: "MOV", group: "Vídeo" },
+                  { value: "avi", label: "AVI", group: "Vídeo" },
+                  { value: "mp3", label: "MP3", group: "Áudio" },
+                  { value: "aac", label: "AAC", group: "Áudio" },
+                  { value: "wav", label: "WAV", group: "Áudio" },
+                  { value: "flac", label: "FLAC", group: "Áudio" },
+                  { value: "ogg", label: "OGG", group: "Áudio" },
+                  { value: "opus", label: "OPUS", group: "Áudio" },
+                ]}
+                className="w-full"
+              />
             </div>
 
             <div>
               <label className="text-[11px] text-muted block mb-1">Qualidade</label>
-              <select
+              <PandoraSelect
                 value={qualityPreset}
-                onChange={(e) => setQualityPreset(e.target.value as "ultra" | "balanced" | "compact")}
-                className="field-input w-full px-3 py-2"
-              >
-                <option value="ultra">Alta</option>
-                <option value="balanced">Equilibrada</option>
-                <option value="compact">Compacta</option>
-              </select>
+                onChange={(val) => setQualityPreset(val as "ultra" | "balanced" | "compact")}
+                options={[
+                  { value: "ultra", label: "Alta" },
+                  { value: "balanced", label: "Equilibrada" },
+                  { value: "compact", label: "Compacta" },
+                ]}
+                className="w-full"
+              />
             </div>
 
             <div>
               <label className="text-[11px] text-muted block mb-1">Resolução</label>
-              <select
+              <PandoraSelect
                 value={resolution}
-                onChange={(e) => setResolution(e.target.value as "keep" | "1080" | "720" | "480")}
-                className="field-input w-full px-3 py-2"
-              >
-                <option value="keep">Original</option>
-                <option value="1080">1080p</option>
-                <option value="720">720p</option>
-                <option value="480">480p</option>
-              </select>
+                onChange={(val) => setResolution(val as "keep" | "1080" | "720" | "480")}
+                options={[
+                  { value: "keep", label: "Original" },
+                  { value: "1080", label: "1080p" },
+                  { value: "720", label: "720p" },
+                  { value: "480", label: "480p" },
+                ]}
+                className="w-full"
+              />
             </div>
 
             <div>
@@ -285,17 +285,18 @@ export const MediaStudioView: React.FC<MediaStudioViewProps> = ({
                 />
                 Limpar metadados
               </label>
-              <select
+              <PandoraSelect
                 value={gpuMode}
-                onChange={(e) => setGpuMode(e.target.value as "auto" | "cpu" | "nvenc" | "qsv" | "amf")}
-                className="field-input px-2 py-1"
-              >
-                <option value="auto">GPU automática</option>
-                <option value="cpu">CPU</option>
-                <option value="nvenc">NVIDIA NVENC</option>
-                <option value="qsv">Intel QuickSync</option>
-                <option value="amf">AMD AMF</option>
-              </select>
+                onChange={(val) => setGpuMode(val as "auto" | "cpu" | "nvenc" | "qsv" | "amf")}
+                options={[
+                  { value: "auto", label: "GPU automática" },
+                  { value: "cpu", label: "CPU" },
+                  { value: "nvenc", label: "NVIDIA NVENC" },
+                  { value: "qsv", label: "Intel QuickSync" },
+                  { value: "amf", label: "AMD AMF" },
+                ]}
+                size="sm"
+              />
             </div>
 
             <button

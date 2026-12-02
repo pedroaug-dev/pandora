@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import * as pdfjsLib from "pdfjs-dist";
 import pdfjsWorker from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import {
@@ -16,6 +16,11 @@ import { api, extractErrorMessage } from "@/services/tauriApi";
 import { useToasts } from "@/context/ToastContext";
 import { DropZoneCard } from "@/components/DropZoneCard";
 import { JobResultBanner } from "@/components/JobResultBanner";
+import {
+  PdfImageLoupeLens,
+  PdfZoomLoupeControls,
+  type ImageLoupePoint,
+} from "@/components/PdfZoomLoupe";
 import { SkeletonThumbGrid } from "@/components/SkeletonLoader";
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfjsWorker;
@@ -124,6 +129,18 @@ export const VisualRotatePdfWorkspace: React.FC<VisualRotatePdfWorkspaceProps> =
   const [viewMode, setViewMode] = useState<"grid" | "focus">("grid");
   const [focusPage, setFocusPage] = useState(1);
   const [focusInput, setFocusInput] = useState("1");
+  const [focusZoom, setFocusZoom] = useState(1.0);
+  const [loupeEnabled, setLoupeEnabled] = useState(false);
+  const [loupeState, setLoupeState] = useState<ImageLoupePoint | null>(null);
+  const [focusHdCache, setFocusHdCache] = useState<{
+    key: string;
+    url: string;
+    aspect: number;
+  } | null>(null);
+  const [loadingHdPage, setLoadingHdPage] = useState(false);
+  const activePdfDocRef = useRef<{ path: string; doc: pdfjsLib.PDFDocumentProxy } | null>(null);
+  const focusStageRef = useRef<HTMLDivElement | null>(null);
+  const focusImgRef = useRef<HTMLImageElement | null>(null);
   const [scope, setScope] = useState<RotateScope>("all");
   const [rangeExpr, setRangeExpr] = useState("");
   const [busy, setBusy] = useState(false);
@@ -156,12 +173,16 @@ export const VisualRotatePdfWorkspace: React.FC<VisualRotatePdfWorkspaceProps> =
         if (cancelled) return;
         const bytes = base64ToUint8Array(b64);
         const pdf = await pdfjsLib.getDocument({ data: bytes }).promise;
+        if (activePdfDocRef.current && activePdfDocRef.current.path !== activeFilePath) {
+          activePdfDocRef.current.doc.destroy();
+          activePdfDocRef.current = null;
+        }
+        activePdfDocRef.current = { path: activeFilePath, doc: pdf };
         const rendered: PageVisualState[] = [];
-        // Crisp scale so both Grid cards and Focus view look sharp
+        // Crisp scale for Grid cards (Ampliado mode renders on-demand HD up to 2.5x!)
         const scale = pdf.numPages > 40 ? 0.5 : 0.85;
         for (let p = 1; p <= pdf.numPages; p++) {
           if (cancelled) {
-            pdf.destroy();
             return;
           }
           const page = await pdf.getPage(p);
@@ -181,7 +202,6 @@ export const VisualRotatePdfWorkspace: React.FC<VisualRotatePdfWorkspaceProps> =
             });
           }
         }
-        pdf.destroy();
         if (!cancelled) {
           const queued = pendingOpsRef.current[activeFilePath] ?? [];
           const withQueued = queued.reduce(
@@ -210,6 +230,73 @@ export const VisualRotatePdfWorkspace: React.FC<VisualRotatePdfWorkspaceProps> =
       cancelled = true;
     };
   }, [activeFilePath]);
+
+  // Clean up cached PDFDocumentProxy on unmount
+  useEffect(() => {
+    return () => {
+      activePdfDocRef.current?.doc.destroy();
+      activePdfDocRef.current = null;
+    };
+  }, []);
+
+  // Render razor-sharp HD image on demand for Ampliado mode (supports zoom up to 250% & magnifying glass!)
+  useEffect(() => {
+    if (viewMode !== "focus" || !activeFilePath || focusPage < 1) return;
+    const renderScale = Math.min(2.8, Math.max(1.85, focusZoom * 1.45));
+    const cacheKey = `${activeFilePath}::${focusPage}::${renderScale.toFixed(1)}`;
+    if (focusHdCache?.key === cacheKey) return;
+
+    let cancelled = false;
+    async function renderHd() {
+      setLoadingHdPage(true);
+      try {
+        let doc =
+          activePdfDocRef.current?.path === activeFilePath
+            ? activePdfDocRef.current.doc
+            : null;
+        if (!doc) {
+          const b64 = await api.readFileBase64(activeFilePath);
+          if (cancelled) return;
+          doc = await pdfjsLib.getDocument({ data: base64ToUint8Array(b64) }).promise;
+          if (cancelled) {
+            doc.destroy();
+            return;
+          }
+          activePdfDocRef.current?.doc.destroy();
+          activePdfDocRef.current = { path: activeFilePath, doc };
+        }
+        const safePage = Math.max(1, Math.min(doc.numPages, focusPage));
+        const page = await doc.getPage(safePage);
+        if (cancelled) return;
+        const vp = page.getViewport({ scale: renderScale });
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.max(1, Math.round(vp.width));
+        canvas.height = Math.max(1, Math.round(vp.height));
+        const ctx = canvas.getContext("2d");
+        if (ctx) {
+          ctx.fillStyle = "#ffffff";
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          await page.render({ canvasContext: ctx, viewport: vp }).promise;
+          if (!cancelled) {
+            setFocusHdCache({
+              key: cacheKey,
+              url: canvas.toDataURL("image/png"),
+              aspect: vp.width / Math.max(1, vp.height),
+            });
+          }
+        }
+      } catch {
+        // Fallback smoothly to thumbnail already loaded
+      } finally {
+        if (!cancelled) setLoadingHdPage(false);
+      }
+    }
+    renderHd();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [viewMode, activeFilePath, focusPage, focusZoom]);
 
   const activePages = activeFile ? pagesByFile[activeFile.path] ?? [] : [];
 
@@ -571,7 +658,7 @@ export const VisualRotatePdfWorkspace: React.FC<VisualRotatePdfWorkspaceProps> =
                 <SkeletonThumbGrid count={8} />
               </div>
             ) : viewMode === "grid" ? (
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-4 max-h-[500px] overflow-y-auto pr-1">
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-4 h-[74vh] min-h-[620px] max-h-[880px] overflow-y-auto pr-1 content-start">
                 {activePages.map((p) => {
                   const deg = normDeg(p.visualDeg);
                   const isSideways = deg === 90 || deg === 270;
@@ -645,82 +732,154 @@ export const VisualRotatePdfWorkspace: React.FC<VisualRotatePdfWorkspaceProps> =
                 })}
               </div>
             ) : (
-              currentFocusItem && (
+              currentFocusItem && (() => {
+                const focusDeg = normDeg(currentFocusItem.visualDeg);
+                const isSideways = focusDeg === 90 || focusDeg === 270;
+                const hdSrc =
+                  focusHdCache &&
+                  focusHdCache.key.startsWith(`${activeFilePath}::${currentFocusItem.pageNumber}::`)
+                    ? focusHdCache.url
+                    : currentFocusItem.thumbUrl;
+                const aspect = focusHdCache?.aspect ?? 0.707;
+                // Base full-page A4 height at 100% zoom so the whole page reads effortlessly (~680px tall)
+                const baseH = Math.round(680 * focusZoom);
+                const baseW = Math.round(baseH * aspect);
+                const stageW = isSideways ? baseH : baseW;
+                const stageH = isSideways ? baseW : baseH;
+
+                const handleLoupeMove = (ev: React.MouseEvent<HTMLDivElement>) => {
+                  if (!loupeEnabled || !focusStageRef.current) return;
+                  const r = focusStageRef.current.getBoundingClientRect();
+                  const x = ev.clientX - r.left;
+                  const y = ev.clientY - r.top;
+                  setLoupeState({
+                    x,
+                    y,
+                    cx: r.width / 2,
+                    cy: r.height / 2,
+                    baseW,
+                    baseH,
+                  });
+                };
+
+                return (
                 <div className="flex flex-col items-center gap-4">
-                  {/* Single Page Focus Navigation */}
-                  <div className="flex flex-wrap items-center justify-center gap-3">
-                    <button
-                      type="button"
-                      disabled={focusPage <= 1}
-                      onClick={() => {
-                        const next = Math.max(1, focusPage - 1);
-                        setFocusPage(next);
-                        setFocusInput(String(next));
-                      }}
-                      className="btn-secondary p-2 rounded-xl disabled:opacity-35 cursor-pointer"
-                    >
-                      <ChevronLeft className="w-4 h-4" />
-                    </button>
+                  {/* Single Page Focus Navigation + Zoom + Magnifying Loupe Toolbar */}
+                  <div className="w-full flex flex-wrap items-center justify-between gap-3 px-1">
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <button
+                        type="button"
+                        disabled={focusPage <= 1}
+                        onClick={() => {
+                          const next = Math.max(1, focusPage - 1);
+                          setFocusPage(next);
+                          setFocusInput(String(next));
+                        }}
+                        className="btn-secondary p-2 rounded-xl disabled:opacity-35 cursor-pointer"
+                        title="Página anterior"
+                      >
+                        <ChevronLeft className="w-4 h-4" />
+                      </button>
 
-                    <form
-                      onSubmit={(e) => {
-                        e.preventDefault();
-                        const parsed = parseInt(focusInput, 10);
-                        if (!Number.isNaN(parsed)) {
-                          const clamped = Math.max(1, Math.min(activePages.length, parsed));
-                          setFocusPage(clamped);
-                          setFocusInput(String(clamped));
-                        }
-                      }}
-                      className="inline-flex items-center gap-1.5 text-xs text-sub"
-                    >
-                      <span>Página</span>
-                      <input
-                        type="text"
-                        inputMode="numeric"
-                        value={focusInput}
-                        onChange={(e) => setFocusInput(e.target.value.replace(/[^0-9]/g, ""))}
-                        className="field-input w-12 px-2 py-1 text-center font-semibold tabular-nums"
-                      />
-                      <span className="tabular-nums text-muted">de {activePages.length}</span>
-                    </form>
+                      <form
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          const parsed = parseInt(focusInput, 10);
+                          if (!Number.isNaN(parsed)) {
+                            const clamped = Math.max(1, Math.min(activePages.length, parsed));
+                            setFocusPage(clamped);
+                            setFocusInput(String(clamped));
+                          }
+                        }}
+                        className="inline-flex items-center gap-1.5 text-xs text-sub"
+                      >
+                        <span>Página</span>
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          value={focusInput}
+                          onChange={(e) => setFocusInput(e.target.value.replace(/[^0-9]/g, ""))}
+                          className="field-input w-12 px-2 py-1 text-center font-semibold tabular-nums"
+                        />
+                        <span className="tabular-nums text-muted">de {activePages.length}</span>
+                      </form>
 
-                    <button
-                      type="button"
-                      disabled={focusPage >= activePages.length}
-                      onClick={() => {
-                        const next = Math.min(activePages.length, focusPage + 1);
-                        setFocusPage(next);
-                        setFocusInput(String(next));
-                      }}
-                      className="btn-secondary p-2 rounded-xl disabled:opacity-35 cursor-pointer"
-                    >
-                      <ChevronRight className="w-4 h-4" />
-                    </button>
+                      <button
+                        type="button"
+                        disabled={focusPage >= activePages.length}
+                        onClick={() => {
+                          const next = Math.min(activePages.length, focusPage + 1);
+                          setFocusPage(next);
+                          setFocusInput(String(next));
+                        }}
+                        className="btn-secondary p-2 rounded-xl disabled:opacity-35 cursor-pointer"
+                        title="Próxima página"
+                      >
+                        <ChevronRight className="w-4 h-4" />
+                      </button>
 
-                    <span className="pill-accent px-2.5 py-1 rounded-lg text-xs font-semibold tabular-nums">
-                      Rotação atual: {normDeg(currentFocusItem.visualDeg)}°
-                    </span>
-                  </div>
+                      <span className="pill-accent px-2.5 py-1 rounded-lg text-xs font-semibold tabular-nums">
+                        Rotação atual: {focusDeg}°
+                      </span>
+                      {loadingHdPage && (
+                        <span className="inline-flex items-center gap-1 text-[11px] text-muted">
+                          <Loader2 className="w-3.5 h-3.5 animate-spin text-[var(--accent-icon)]" />
+                          HD
+                        </span>
+                      )}
+                    </div>
 
-                  {/* Large Live Rotating Sheet */}
-                  <div className="w-full max-w-2xl h-[440px] rounded-2xl surface-card flex items-center justify-center overflow-hidden p-6">
-                    <img
-                      src={currentFocusItem.thumbUrl}
-                      alt={`Página ${currentFocusItem.pageNumber}`}
-                      style={{
-                        transform: `rotate(${currentFocusItem.visualDeg}deg) scale(${
-                          normDeg(currentFocusItem.visualDeg) === 90 ||
-                          normDeg(currentFocusItem.visualDeg) === 270
-                            ? 0.84
-                            : 1
-                        })`,
+                    {/* Icon-only Magnifying Glass + Zoom Controls (75% - 250%) */}
+                    <PdfZoomLoupeControls
+                      zoom={focusZoom}
+                      onChangeZoom={setFocusZoom}
+                      loupeEnabled={loupeEnabled}
+                      onToggleLoupe={() => {
+                        setLoupeEnabled((v) => !v);
+                        setLoupeState(null);
                       }}
-                      className="max-w-full max-h-full object-contain rounded-md shadow-lg transition-transform duration-300 ease-out"
                     />
                   </div>
 
-                  <div className="flex items-center gap-3">
+                  {/* Full-Height High-DPI Live Rotating Sheet with Scrollable Zoom & Precision Loupe */}
+                  <div className="w-full h-[78vh] min-h-[700px] max-h-[960px] rounded-2xl surface-card border border-subtle bg-zinc-200/65 dark:bg-[#080d1a] overflow-auto p-6 flex">
+                    <div
+                      ref={focusStageRef}
+                      onMouseMove={handleLoupeMove}
+                      onMouseLeave={() => setLoupeState(null)}
+                      style={{
+                        width: `${stageW}px`,
+                        height: `${stageH}px`,
+                      }}
+                      className={`relative shrink-0 flex items-center justify-center mx-auto my-auto transition-[width,height] duration-300 ease-out ${
+                        loupeEnabled ? "cursor-zoom-in" : ""
+                      }`}
+                    >
+                      <img
+                        ref={focusImgRef}
+                        src={hdSrc}
+                        alt={`Página ${currentFocusItem.pageNumber}`}
+                        draggable={false}
+                        style={{
+                          width: `${baseW}px`,
+                          height: `${baseH}px`,
+                          maxWidth: "none",
+                          transform: `rotate(${currentFocusItem.visualDeg}deg)`,
+                        }}
+                        className="block max-w-none bg-white rounded-md shadow-xl border border-black/10 transition-transform duration-300 ease-out select-none"
+                      />
+
+                      {loupeEnabled && (
+                        <PdfImageLoupeLens
+                          src={hdSrc}
+                          point={loupeState}
+                          rotationDeg={currentFocusItem.visualDeg}
+                        />
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-center gap-3">
                     <button
                       type="button"
                       onClick={() => applyDeltaToPages(-90, currentFocusItem.pageNumber)}
@@ -739,7 +898,8 @@ export const VisualRotatePdfWorkspace: React.FC<VisualRotatePdfWorkspaceProps> =
                     </button>
                   </div>
                 </div>
-              )
+                );
+              })()
             )}
           </div>
         </div>

@@ -5,6 +5,7 @@ import { api, extractErrorMessage } from "@/services/tauriApi";
 import { useToasts } from "@/context/ToastContext";
 import { DropZoneCard } from "@/components/DropZoneCard";
 import { JobResultBanner } from "@/components/JobResultBanner";
+import { PandoraSelect } from "@/components/PandoraSelect";
 import { BatchProgressBar } from "@/components/SkeletonLoader";
 
 interface ImageStudioViewProps {
@@ -197,20 +198,21 @@ export const ImageStudioView: React.FC<ImageStudioViewProps> = ({
         <div className="surface-card rounded-xl p-4 grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
         <div>
           <label className="text-[11px] text-muted block mb-1">Formato</label>
-          <select
+          <PandoraSelect
             value={opts.target_format}
-            onChange={(e) => setOpts({ ...opts, target_format: e.target.value })}
-            className="field-input w-full px-3 py-2"
-          >
-            <option value="keep">Manter original</option>
-            <option value="jpg">JPG</option>
-            <option value="png">PNG (Otimizado)</option>
-            <option value="webp">WebP</option>
-            <option value="ico">Ícone Windows (.ico)</option>
-            <option value="bmp">BMP</option>
-            <option value="tiff">TIFF</option>
-            <option value="gif">GIF</option>
-          </select>
+            onChange={(val) => setOpts({ ...opts, target_format: val })}
+            options={[
+              { value: "keep", label: "Manter original" },
+              { value: "jpg", label: "JPG" },
+              { value: "png", label: "PNG (Otimizado)" },
+              { value: "webp", label: "WebP" },
+              { value: "ico", label: "Ícone Windows (.ico)" },
+              { value: "bmp", label: "BMP" },
+              { value: "tiff", label: "TIFF" },
+              { value: "gif", label: "GIF" },
+            ]}
+            className="w-full"
+          />
         </div>
 
         <div>
@@ -229,19 +231,20 @@ export const ImageStudioView: React.FC<ImageStudioViewProps> = ({
 
         <div>
           <label className="text-[11px] text-muted block mb-1">Proporção de corte</label>
-          <select
+          <PandoraSelect
             value={opts.aspect_crop ?? "none"}
-            onChange={(e) =>
-              setOpts({ ...opts, aspect_crop: e.target.value === "none" ? null : e.target.value })
+            onChange={(val) =>
+              setOpts({ ...opts, aspect_crop: val === "none" ? null : val })
             }
-            className="field-input w-full px-3 py-2"
-          >
-            <option value="none">Original</option>
-            <option value="1:1">1:1 (Quadrado)</option>
-            <option value="3:4">3:4 (Documento)</option>
-            <option value="16:9">16:9 (Widescreen)</option>
-            <option value="4:3">4:3</option>
-          </select>
+            options={[
+              { value: "none", label: "Original" },
+              { value: "1:1", label: "1:1 (Quadrado)" },
+              { value: "3:4", label: "3:4 (Documento)" },
+              { value: "16:9", label: "16:9 (Widescreen)" },
+              { value: "4:3", label: "4:3" },
+            ]}
+            className="w-full"
+          />
         </div>
 
         <div>
@@ -259,16 +262,17 @@ export const ImageStudioView: React.FC<ImageStudioViewProps> = ({
 
         <div>
           <label className="text-[11px] text-muted block mb-1">Rotação</label>
-          <select
-            value={opts.rotate_deg}
-            onChange={(e) => setOpts({ ...opts, rotate_deg: parseInt(e.target.value, 10) })}
-            className="field-input w-full px-3 py-2"
-          >
-            <option value={0}>0°</option>
-            <option value={90}>90° horário</option>
-            <option value={180}>180°</option>
-            <option value={270}>90° anti-horário</option>
-          </select>
+          <PandoraSelect
+            value={String(opts.rotate_deg)}
+            onChange={(val) => setOpts({ ...opts, rotate_deg: parseInt(val, 10) })}
+            options={[
+              { value: "0", label: "0°" },
+              { value: "90", label: "90° horário" },
+              { value: "180", label: "180°" },
+              { value: "270", label: "90° anti-horário" },
+            ]}
+            className="w-full"
+          />
         </div>
 
         <div className="md:col-span-3 flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-subtle">

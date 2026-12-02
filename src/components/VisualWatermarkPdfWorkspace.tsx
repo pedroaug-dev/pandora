@@ -13,6 +13,7 @@ import {
   Loader2,
   Move,
   Palette,
+  Pipette,
   Plus,
   RotateCw,
   SendToBack,
@@ -20,14 +21,18 @@ import {
   Trash2,
   Type,
   X,
-  ZoomIn,
-  ZoomOut,
 } from "lucide-react";
 import type { FileEntryInfo, JobTelemetry, PdfWatermarkItem } from "@/types/pandora";
 import { api, extractErrorMessage, pickFiles } from "@/services/tauriApi";
 import { useToasts } from "@/context/ToastContext";
 import { DropZoneCard } from "@/components/DropZoneCard";
 import { JobResultBanner } from "@/components/JobResultBanner";
+import { PandoraSelect } from "@/components/PandoraSelect";
+import {
+  PdfImageLoupeLens,
+  PdfZoomLoupeControls,
+  type ImageLoupePoint,
+} from "@/components/PdfZoomLoupe";
 import { BatchProgressBar } from "@/components/SkeletonLoader";
 import { base64ToUint8Array } from "@/utils/pdfPageScope";
 
@@ -269,6 +274,8 @@ export const VisualWatermarkPdfWorkspace: React.FC<VisualWatermarkPdfWorkspacePr
   const [pageInput, setPageInput] = useState("1");
   const [totalPages, setTotalPages] = useState(0);
   const [zoom, setZoom] = useState(1.0);
+  const [loupeEnabled, setLoupeEnabled] = useState(false);
+  const [loupePoint, setLoupePoint] = useState<ImageLoupePoint | null>(null);
   const [pageImg, setPageImg] = useState<string | null>(null);
   const [pagePts, setPagePts] = useState<{ width: number; height: number }>({
     width: 595,
@@ -364,7 +371,7 @@ export const VisualWatermarkPdfWorkspace: React.FC<VisualWatermarkPdfWorkspacePr
         if (cancelled) return;
         const baseVp = page.getViewport({ scale: 1.0 });
         setPagePts({ width: baseVp.width, height: baseVp.height });
-        const vp = page.getViewport({ scale: 1.35 });
+        const vp = page.getViewport({ scale: 2.0 });
         const canvas = document.createElement("canvas");
         canvas.width = Math.max(1, Math.round(vp.width));
         canvas.height = Math.max(1, Math.round(vp.height));
@@ -782,33 +789,21 @@ export const VisualWatermarkPdfWorkspace: React.FC<VisualWatermarkPdfWorkspacePr
                     Clique p/ selecionar • Arraste p/ mover • Topo gira • Semicírculo redimensiona
                   </span>
 
-                  <div className="flex items-center gap-1">
-                    <button
-                      type="button"
-                      disabled={zoom <= 0.75}
-                      onClick={() => setZoom((z) => Math.max(0.75, +(z - 0.15).toFixed(2)))}
-                      className="btn-secondary p-1.5 rounded-lg disabled:opacity-35 cursor-pointer"
-                    >
-                      <ZoomOut className="w-3.5 h-3.5" />
-                    </button>
-                    <span className="text-[11px] text-sub w-10 text-center tabular-nums">
-                      {Math.round(zoom * 100)}%
-                    </span>
-                    <button
-                      type="button"
-                      disabled={zoom >= 1.5}
-                      onClick={() => setZoom((z) => Math.min(1.5, +(z + 0.15).toFixed(2)))}
-                      className="btn-secondary p-1.5 rounded-lg disabled:opacity-35 cursor-pointer"
-                    >
-                      <ZoomIn className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
+                  <PdfZoomLoupeControls
+                    zoom={zoom}
+                    onChangeZoom={setZoom}
+                    loupeEnabled={loupeEnabled}
+                    onToggleLoupe={() => {
+                      setLoupeEnabled((v) => !v);
+                      setLoupePoint(null);
+                    }}
+                  />
                 </div>
 
                 {/* Live Interactive Page Stage */}
-                <div className="p-4 pb-8 bg-zinc-200/70 dark:bg-[#0b0b10] h-[78vh] min-h-[700px] max-h-[960px] overflow-auto flex justify-center items-start">
+                <div className="p-4 pb-8 bg-zinc-200/70 dark:bg-[#0b0b10] h-[78vh] min-h-[700px] max-h-[960px] overflow-auto flex items-start">
                   {loadingPage && !pageImg ? (
-                    <div className="py-24 flex items-center gap-2 text-xs text-sub">
+                    <div className="py-24 flex items-center gap-2 text-xs text-sub mx-auto">
                       <Loader2 className="w-5 h-5 animate-spin text-[var(--accent-icon)]" />
                       Renderizando página do PDF...
                     </div>
@@ -819,11 +814,26 @@ export const VisualWatermarkPdfWorkspace: React.FC<VisualWatermarkPdfWorkspacePr
                         onPointerMove={handleStagePointerMove}
                         onPointerUp={handleStagePointerUp}
                         onPointerCancel={handleStagePointerUp}
+                        onMouseMove={(ev) => {
+                          if (!loupeEnabled || !stageRef.current) return;
+                          const r = stageRef.current.getBoundingClientRect();
+                          setLoupePoint({
+                            x: ev.clientX - r.left,
+                            y: ev.clientY - r.top,
+                            cx: r.width / 2,
+                            cy: r.height / 2,
+                            baseW: r.width,
+                            baseH: r.height,
+                          });
+                        }}
+                        onMouseLeave={() => setLoupePoint(null)}
                         style={{
                           width: `${Math.round(zoom * 100)}%`,
                           maxWidth: `${Math.round(zoom * 780)}px`,
                         }}
-                        className="relative h-fit self-start bg-white rounded-md shadow-lg border border-black/15 select-none touch-none shrink-0 overflow-hidden"
+                        className={`relative h-fit self-start mx-auto bg-white rounded-md shadow-lg border border-black/15 select-none touch-none shrink-0 overflow-hidden ${
+                          loupeEnabled ? "cursor-zoom-in" : ""
+                        }`}
                       >
                         <img
                           src={pageImg}
@@ -831,6 +841,9 @@ export const VisualWatermarkPdfWorkspace: React.FC<VisualWatermarkPdfWorkspacePr
                           draggable={false}
                           className="w-full h-auto block pointer-events-none rounded-md"
                         />
+                        {loupeEnabled && (
+                          <PdfImageLoupeLens src={pageImg} point={loupePoint} />
+                        )}
 
                         {/* Magnetic Center Alignment Guides */}
                         {snappedCenterX && (
@@ -863,6 +876,9 @@ export const VisualWatermarkPdfWorkspace: React.FC<VisualWatermarkPdfWorkspacePr
                               style={{
                                 left: `${item.xNorm * 100}%`,
                                 top: `${item.yNorm * 100}%`,
+                                width: item.kind === "image" ? `${imgWidthPx}px` : "max-content",
+                                maxWidth: "none",
+                                boxSizing: "content-box",
                                 transform: `translate(-50%, -50%) rotate(${item.angle}deg)`,
                                 mixBlendMode: item.layer === "behind" ? "multiply" : "normal",
                                 zIndex: isSel ? 20 : 10,
@@ -904,10 +920,11 @@ export const VisualWatermarkPdfWorkspace: React.FC<VisualWatermarkPdfWorkspacePr
                                   draggable={false}
                                   style={{
                                     width: `${imgWidthPx}px`,
+                                    maxWidth: "none",
                                     height: "auto",
                                     opacity: item.opacity,
                                   }}
-                                  className="block pointer-events-none select-none"
+                                  className="block max-w-none pointer-events-none select-none"
                                 />
                               )}
 
@@ -1177,24 +1194,20 @@ export const VisualWatermarkPdfWorkspace: React.FC<VisualWatermarkPdfWorkspacePr
                           Fonte (Top 10) e cor
                         </div>
 
-                        <select
+                        <PandoraSelect
                           value={selectedItem.fontFamily}
-                          onChange={(e) =>
-                            updateItem(selectedItem.id, { fontFamily: e.target.value })
+                          onChange={(val) =>
+                            updateItem(selectedItem.id, { fontFamily: val })
                           }
-                          style={{ fontFamily: getFontCss(selectedItem.fontFamily) }}
-                          className="field-input w-full px-3 py-2 text-xs font-medium"
-                        >
-                          {TOP_10_FONTS.map((f) => (
-                            <option
-                              key={f.id}
-                              value={f.id}
-                              style={{ fontFamily: f.css }}
-                            >
-                              {f.label}
-                            </option>
-                          ))}
-                        </select>
+                          options={TOP_10_FONTS.map((f) => ({
+                            value: f.id,
+                            label: f.label,
+                            style: { fontFamily: f.css },
+                          }))}
+                          triggerStyle={{ fontFamily: getFontCss(selectedItem.fontFamily) }}
+                          className="w-full"
+                          ariaLabel="Selecionar fonte da marca d'água"
+                        />
 
                         <div className="grid grid-cols-2 gap-1.5">
                           <button
@@ -1231,22 +1244,26 @@ export const VisualWatermarkPdfWorkspace: React.FC<VisualWatermarkPdfWorkspacePr
                             </span>
                           </div>
                           <div className="flex flex-wrap items-center gap-2">
-                            {PRESET_COLORS.map((c) => (
-                              <button
-                                key={c.hex}
-                                type="button"
-                                onClick={() =>
-                                  updateItem(selectedItem.id, { colorHex: c.hex })
-                                }
-                                title={c.label}
-                                style={{ backgroundColor: c.hex }}
-                                className={`w-6 h-6 rounded-full cursor-pointer transition ${
-                                  selectedItem.colorHex.toLowerCase() === c.hex.toLowerCase()
-                                    ? "ring-2 ring-offset-2 ring-blue-500 scale-110"
-                                    : "border border-black/15 hover:scale-105"
-                                }`}
-                              />
-                            ))}
+                            {PRESET_COLORS.map((c) => {
+                              const active =
+                                selectedItem.colorHex.toLowerCase() === c.hex.toLowerCase();
+                              return (
+                                <button
+                                  key={c.hex}
+                                  type="button"
+                                  onClick={() =>
+                                    updateItem(selectedItem.id, { colorHex: c.hex })
+                                  }
+                                  title={c.label}
+                                  style={{ backgroundColor: c.hex }}
+                                  className={`w-7 h-7 rounded-full cursor-pointer transition-all ${
+                                    active
+                                      ? "ring-2 ring-blue-500 ring-offset-2 ring-offset-[var(--bg-card)] scale-105 shadow-sm"
+                                      : "ring-1 ring-black/15 dark:ring-white/20 hover:scale-105 shadow-xs"
+                                  }`}
+                                />
+                              );
+                            })}
                             {(() => {
                               const isCustomColor = !PRESET_COLORS.some(
                                 (c) =>
@@ -1255,18 +1272,38 @@ export const VisualWatermarkPdfWorkspace: React.FC<VisualWatermarkPdfWorkspacePr
                               );
                               return (
                                 <label
-                                  title="Escolher qualquer cor personalizada"
+                                  title={
+                                    isCustomColor
+                                      ? `Cor personalizada (${selectedItem.colorHex.toUpperCase()}) — clique para alterar`
+                                      : "Escolher qualquer cor personalizada"
+                                  }
                                   aria-label="Escolher qualquer cor personalizada"
                                   style={{
                                     background:
-                                      "conic-gradient(from 0deg, #ff3b30, #ff9500, #ffcc00, #34c759, #00c7be, #007aff, #5856d6, #af52de, #ff2d55, #ff3b30)",
+                                      "conic-gradient(from 215deg, #f43f5e, #f97316, #eab308, #22c55e, #06b6d4, #3b82f6, #8b5cf6, #ec4899, #f43f5e)",
                                   }}
-                                  className={`relative w-6 h-6 rounded-full cursor-pointer transition inline-flex items-center justify-center ${
+                                  className={`relative w-7 h-7 rounded-full p-[2.5px] cursor-pointer transition-all inline-flex items-center justify-center shadow-[0_1px_3px_rgba(11,19,43,0.22),inset_0_0_0_0.5px_rgba(255,255,255,0.45)] dark:shadow-[0_2px_6px_rgba(0,0,0,0.6),inset_0_0_0_0.5px_rgba(255,255,255,0.25)] ${
                                     isCustomColor
-                                      ? "ring-2 ring-offset-2 ring-blue-500 scale-110"
-                                      : "border border-black/15 hover:scale-105"
+                                      ? "ring-2 ring-blue-500 ring-offset-2 ring-offset-[var(--bg-card)] scale-105"
+                                      : "hover:scale-105"
                                   }`}
                                 >
+                                  <span
+                                    style={
+                                      isCustomColor
+                                        ? { backgroundColor: selectedItem.colorHex }
+                                        : undefined
+                                    }
+                                    className={`w-full h-full rounded-full flex items-center justify-center transition-colors ${
+                                      isCustomColor
+                                        ? "ring-[1.5px] ring-[var(--bg-card)]"
+                                        : "bg-[var(--bg-card)] ring-1 ring-black/10 dark:ring-white/15"
+                                    }`}
+                                  >
+                                    {!isCustomColor && (
+                                      <Pipette className="w-3 h-3 text-[var(--text-sub)]" />
+                                    )}
+                                  </span>
                                   <input
                                     type="color"
                                     value={selectedItem.colorHex}
