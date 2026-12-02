@@ -117,11 +117,58 @@ pub fn find_portable_libreoffice(modules_dir: &Path) -> Option<PathBuf> {
 }
 
 pub fn find_system_edge() -> Option<PathBuf> {
-    let candidates = [
-        PathBuf::from(r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"),
-        PathBuf::from(r"C:\Program Files\Microsoft\Edge\Application\msedge.exe"),
+    find_headless_browsers().into_iter().next().map(|(_, p)| p)
+}
+
+/// Discovers all installed Chromium-based browsers on Windows in priority order
+/// (Microsoft Edge built-in -> Google Chrome -> Brave) for zero-byte HTML/URL to PDF rendering.
+pub fn find_headless_browsers() -> Vec<(&'static str, PathBuf)> {
+    let local_app = std::env::var("LOCALAPPDATA").unwrap_or_default();
+    let mut candidates: Vec<(&'static str, PathBuf)> = vec![
+        (
+            "Microsoft Edge Headless",
+            PathBuf::from(r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"),
+        ),
+        (
+            "Microsoft Edge Headless",
+            PathBuf::from(r"C:\Program Files\Microsoft\Edge\Application\msedge.exe"),
+        ),
+        (
+            "Google Chrome Headless",
+            PathBuf::from(r"C:\Program Files\Google\Chrome\Application\chrome.exe"),
+        ),
+        (
+            "Google Chrome Headless",
+            PathBuf::from(r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe"),
+        ),
+        (
+            "Brave Headless",
+            PathBuf::from(r"C:\Program Files\BraveSoftware\Brave-Browser\Application\brave.exe"),
+        ),
     ];
-    candidates.into_iter().find(|p| p.exists())
+    if !local_app.is_empty() {
+        candidates.push((
+            "Microsoft Edge Headless",
+            PathBuf::from(&local_app).join(r"Microsoft\Edge\Application\msedge.exe"),
+        ));
+        candidates.push((
+            "Google Chrome Headless",
+            PathBuf::from(&local_app).join(r"Google\Chrome\Application\chrome.exe"),
+        ));
+        candidates.push((
+            "Brave Headless",
+            PathBuf::from(&local_app).join(r"BraveSoftware\Brave-Browser\Application\brave.exe"),
+        ));
+    }
+
+    let mut found = Vec::new();
+    let mut seen_names = std::collections::HashSet::new();
+    for (name, path) in candidates {
+        if path.exists() && seen_names.insert(name) {
+            found.push((name, path));
+        }
+    }
+    found
 }
 
 /// Converts Word (.doc/.docx), Excel (.xls/.xlsx), or PowerPoint (.ppt/.pptx) to PDF
@@ -328,74 +375,309 @@ try {{
     Ok(out.status.success() && output_docx.exists())
 }
 
+/// Encodes a Windows filesystem path into a standards-compliant `file:///` URI,
+/// safely percent-encoding spaces, `#`, `%`, `?`, and UTF-8 accented characters.
+fn path_to_file_url(path: &Path) -> String {
+    let abs = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let raw = abs.to_string_lossy();
+    let stripped = raw.strip_prefix(r"\\?\").unwrap_or(&raw);
+    let forward = stripped.replace('\\', "/");
+
+    let mut out = String::from("file:///");
+    for (idx, seg) in forward.split('/').enumerate() {
+        if idx > 0 {
+            out.push('/');
+        }
+        // Keep Windows drive letter (e.g. "C:") unencoded
+        if idx == 0 && seg.len() == 2 && seg.as_bytes()[0].is_ascii_alphabetic() && seg.as_bytes()[1] == b':' {
+            out.push_str(seg);
+            continue;
+        }
+        for &b in seg.as_bytes() {
+            if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~') {
+                out.push(b as char);
+            } else {
+                use std::fmt::Write as _;
+                let _ = write!(out, "%{:02X}", b);
+            }
+        }
+    }
+    out
+}
+
+/// Detects whether a user-entered string looks like a web URL (even without `https://`,
+/// e.g. `www.gov.br`, `example.com/page`, `localhost:3000`).
+pub fn looks_like_web_url(raw: &str) -> bool {
+    let s = raw.trim();
+    if s.is_empty() || s.contains('\n') || s.contains('\r') || s.contains(' ') {
+        return false;
+    }
+    let lower = s.to_ascii_lowercase();
+    if lower.starts_with("http://") || lower.starts_with("https://") {
+        return true;
+    }
+    // Reject obvious Windows paths like C:\... or \\server\...
+    if s.starts_with('\\') || (s.len() >= 2 && s.as_bytes()[0].is_ascii_alphabetic() && s.as_bytes()[1] == b':') {
+        return false;
+    }
+    if lower.starts_with("www.") || lower.starts_with("localhost") {
+        return true;
+    }
+    // Domain-like pattern: host.tld(/path...) with no backslashes
+    if !s.contains('\\') {
+        let host = s.split('/').next().unwrap_or("");
+        let host_no_port = host.split(':').next().unwrap_or("");
+        if let Some((_, tld)) = host_no_port.rsplit_once('.') {
+            if !host_no_port.starts_with('.')
+                && tld.len() >= 2
+                && tld.len() <= 12
+                && tld.bytes().all(|b| b.is_ascii_alphabetic())
+                && !matches!(tld.to_ascii_lowercase().as_str(), "html" | "htm" | "pdf" | "txt")
+            {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+fn normalize_web_url(raw: &str) -> String {
+    let s = raw.trim();
+    let lower = s.to_ascii_lowercase();
+    if lower.starts_with("http://") || lower.starts_with("https://") {
+        s.to_string()
+    } else if lower.starts_with("localhost") || lower.starts_with("127.0.0.1") {
+        format!("http://{}", s)
+    } else {
+        format!("https://{}", s)
+    }
+}
+
+fn extract_clean_browser_error(stderr: &str) -> String {
+    let meaningful: Vec<&str> = stderr
+        .lines()
+        .map(str::trim)
+        .filter(|l| {
+            !l.is_empty()
+                && !l.contains("fallback_task_provider.cc")
+                && !l.contains("DevTools listening")
+                && !l.contains("DEPRECATED_ENDPOINT")
+                && !l.contains("Passthrough is not supported")
+                && !l.contains("edge_auth")
+                && !l.contains("google_apis")
+                && !l.contains("registration_request")
+        })
+        .take(3)
+        .collect();
+    meaningful.join(" | ")
+}
+
+fn is_valid_nonempty_pdf(path: &Path) -> bool {
+    let Ok(meta) = std::fs::metadata(path) else {
+        return false;
+    };
+    if meta.len() < 128 {
+        return false;
+    }
+    let Ok(mut f) = std::fs::File::open(path) else {
+        return false;
+    };
+    use std::io::Read as _;
+    let mut head = [0u8; 5];
+    f.read_exact(&mut head).is_ok() && &head == b"%PDF-"
+}
+
 /// Converts a local HTML file, raw HTML snippet, or web URL to a pixel-perfect PDF
-/// using Windows built-in Microsoft Edge Headless (0 MB extra on USB!).
+/// using an isolated Chromium Headless profile (Microsoft Edge -> Google Chrome -> Brave fallback).
+/// Always uses a unique `--user-data-dir` so an already-open Edge/Chrome window NEVER hijacks
+/// the headless invocation or exits silently without writing the PDF.
 pub fn convert_html_to_pdf(
     source: &str,
     is_raw_html: bool,
     output_pdf: &Path,
     temp_dir: &Path,
 ) -> PandoraResult<String> {
-    let Some(edge) = find_system_edge() else {
+    let browsers = find_headless_browsers();
+    if browsers.is_empty() {
         return Err(PandoraError::MissingEngine {
-            engine: "Microsoft Edge".into(),
-            hint: "Microsoft Edge não foi encontrado para renderizar HTML para PDF.".into(),
+            engine: "Microsoft Edge / Google Chrome".into(),
+            hint: "Nenhum navegador Chromium (Edge, Chrome ou Brave) foi encontrado para renderizar HTML para PDF.".into(),
         });
-    };
+    }
 
     if let Some(p) = output_pdf.parent() {
         std::fs::create_dir_all(p)?;
     }
+    std::fs::create_dir_all(temp_dir)?;
+
+    let trimmed = source.trim();
+    if trimmed.is_empty() {
+        return Err(PandoraError::InvalidInput(
+            "Informe um arquivo .html, código HTML ou endereço URL válido.".into(),
+        ));
+    }
 
     let mut temp_html: Option<PathBuf> = None;
+    let is_remote_url: bool;
     let target_url = if is_raw_html {
+        is_remote_url = false;
         let html_path = temp_dir.join(format!("html2pdf_{}.html", uuid::Uuid::new_v4().simple()));
         std::fs::write(&html_path, source)?;
-        let abs = std::fs::canonicalize(&html_path).unwrap_or(html_path.clone());
-        let cleaned = abs
-            .to_string_lossy()
-            .strip_prefix(r"\\?\")
-            .unwrap_or(&abs.to_string_lossy())
-            .replace('\\', "/");
+        let url = path_to_file_url(&html_path);
         temp_html = Some(html_path);
-        format!("file:///{}", cleaned)
-    } else if source.starts_with("http://") || source.starts_with("https://") || source.starts_with("file:///") {
-        source.to_string()
+        url
+    } else if trimmed.to_ascii_lowercase().starts_with("file:///") {
+        is_remote_url = false;
+        trimmed.to_string()
+    } else if Path::new(trimmed).is_file() {
+        is_remote_url = false;
+        path_to_file_url(Path::new(trimmed))
+    } else if looks_like_web_url(trimmed) {
+        is_remote_url = true;
+        normalize_web_url(trimmed)
     } else {
-        let p = Path::new(source);
-        if !p.exists() {
-            return Err(PandoraError::NotFound(source.to_string()));
-        }
-        let abs = std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
-        let cleaned = abs
-            .to_string_lossy()
-            .strip_prefix(r"\\?\")
-            .unwrap_or(&abs.to_string_lossy())
-            .replace('\\', "/");
-        format!("file:///{}", cleaned)
+        return Err(PandoraError::NotFound(format!(
+            "Arquivo HTML não encontrado ou URL inválida: {}",
+            trimmed
+        )));
     };
 
-    let out_abs = output_pdf.to_string_lossy().to_string();
-    let res = hidden_command(&edge)
-        .args([
-            "--headless=new",
-            "--disable-gpu",
-            "--no-pdf-header-footer",
-            &format!("--print-to-pdf={}", out_abs),
-            &target_url,
-        ])
-        .output()?;
+    // Strip any \\?\ prefix from output path so Chromium --print-to-pdf writes reliably
+    let out_raw = output_pdf.to_string_lossy();
+    let out_abs = out_raw.strip_prefix(r"\\?\").unwrap_or(&out_raw).to_string();
+
+    let mut last_err = String::new();
+    let mut succeeded_engine: Option<String> = None;
+
+    'outer: for (engine_name, bin_path) in &browsers {
+        for headless_flag in ["--headless=new", "--headless"] {
+            let _ = std::fs::remove_file(output_pdf);
+            let profile_dir = temp_dir.join(format!("edge_prof_{}", uuid::Uuid::new_v4().simple()));
+            let _ = std::fs::create_dir_all(&profile_dir);
+            let prof_raw = profile_dir.to_string_lossy();
+            let prof_str = prof_raw.strip_prefix(r"\\?\").unwrap_or(&prof_raw).to_string();
+
+            let mut args: Vec<String> = vec![
+                headless_flag.to_string(),
+                format!("--user-data-dir={}", prof_str),
+                "--no-first-run".into(),
+                "--no-default-browser-check".into(),
+                "--disable-gpu".into(),
+                "--disable-extensions".into(),
+                "--disable-sync".into(),
+                "--disable-popup-blocking".into(),
+                "--disable-features=Translate,msEdgeAccountConsistency".into(),
+                "--mute-audio".into(),
+                "--window-size=1280,900".into(),
+                "--run-all-compositor-stages-before-draw".into(),
+                "--no-pdf-header-footer".into(),
+                "--print-to-pdf-no-header".into(),
+                format!("--print-to-pdf={}", out_abs),
+            ];
+            if is_remote_url {
+                args.push("--virtual-time-budget=10000".into());
+            } else {
+                args.push("--disable-background-networking".into());
+                args.push("--allow-file-access-from-files".into());
+                args.push("--virtual-time-budget=3000".into());
+            }
+            args.push(target_url.clone());
+
+            let run_res = hidden_command(bin_path).args(&args).output();
+            let _ = std::fs::remove_dir_all(&profile_dir);
+
+            match run_res {
+                Ok(out) => {
+                    if is_valid_nonempty_pdf(output_pdf) {
+                        succeeded_engine = Some((*engine_name).to_string());
+                        break 'outer;
+                    }
+                    let clean_err = extract_clean_browser_error(&String::from_utf8_lossy(&out.stderr));
+                    last_err = if clean_err.is_empty() {
+                        format!("{} finalizou (código {:?}) sem gerar PDF válido", engine_name, out.status.code())
+                    } else {
+                        format!("{}: {}", engine_name, clean_err)
+                    };
+                }
+                Err(e) => {
+                    last_err = format!("Falha ao iniciar {}: {}", engine_name, e);
+                }
+            }
+        }
+    }
 
     if let Some(th) = temp_html {
         let _ = std::fs::remove_file(th);
     }
 
-    if res.status.success() && output_pdf.exists() {
-        Ok("Microsoft Edge Headless".to_string())
+    if let Some(engine_used) = succeeded_engine {
+        Ok(engine_used)
+    } else if is_remote_url {
+        Err(PandoraError::Pdf(format!(
+            "Não foi possível converter a URL '{}' para PDF (verifique se o endereço está acessível ou exige login). Detalhe: {}",
+            target_url, last_err
+        )))
     } else {
         Err(PandoraError::Pdf(format!(
             "Falha ao converter HTML para PDF: {}",
-            String::from_utf8_lossy(&res.stderr).trim()
+            last_err
         )))
+    }
+}
+
+#[cfg(test)]
+mod html_to_pdf_tests {
+    use super::*;
+    use crate::engines::pdf_engine::inspect_pdf;
+
+    #[test]
+    fn test_html_file_raw_and_url_to_pdf() {
+        let base = std::env::temp_dir().join(format!(
+            "pandora_html2pdf_test_{}",
+            uuid::Uuid::new_v4().simple()
+        ));
+        let tmp = base.join("tmp");
+        std::fs::create_dir_all(&tmp).unwrap();
+
+        // 1. Local .html file with spaces, '#', parentheses, and Portuguese accents!
+        let tricky_html = base.join("Relatório #1 (Cópia Teste).html");
+        std::fs::write(
+            &tricky_html,
+            "<!doctype html><html lang='pt-BR'><head><meta charset='utf-8'><style>body{font-family:Arial;padding:24px;}h1{color:#1d4ed8;}</style></head><body><h1>Demonstrativo Financeiro — Ação &amp; Revisão</h1><p>Teste com acentuação UTF-8 e caracteres especiais no nome do arquivo.</p></body></html>",
+        )
+        .unwrap();
+        let out_file = base.join("out_file.pdf");
+        let eng1 = convert_html_to_pdf(&tricky_html.to_string_lossy(), false, &out_file, &tmp)
+            .expect("local tricky .html file conversion failed");
+        println!("Local .html engine={eng1}, bytes={}", std::fs::metadata(&out_file).unwrap().len());
+        assert!(inspect_pdf(&out_file).expect("inspect out_file.pdf").page_count >= 1);
+
+        // 2. Raw HTML code mode
+        let out_raw = base.join("out_raw.pdf");
+        let eng2 = convert_html_to_pdf(
+            "<html><body><h2>Código HTML Direto</h2></body></html>",
+            true,
+            &out_raw,
+            &tmp,
+        )
+        .expect("raw HTML conversion failed");
+        println!("Raw HTML engine={eng2}, bytes={}", std::fs::metadata(&out_raw).unwrap().len());
+        assert!(inspect_pdf(&out_raw).expect("inspect out_raw.pdf").page_count >= 1);
+
+        // 3. URL detection & normalization checks
+        assert!(looks_like_web_url("example.com"));
+        assert!(looks_like_web_url("www.gov.br/pt-br"));
+        assert!(looks_like_web_url("https://github.com/pedroaug-dev"));
+        assert!(!looks_like_web_url(r"C:\Users\Administrador\Downloads\doc.html"));
+        assert_eq!(normalize_web_url("example.com"), "https://example.com");
+
+        // 4. Real web URL without https:// (auto-normalized to https://example.com)
+        let out_url = base.join("out_url.pdf");
+        let eng3 = convert_html_to_pdf("example.com", false, &out_url, &tmp)
+            .expect("URL (example.com) conversion failed");
+        println!("URL engine={eng3}, bytes={}", std::fs::metadata(&out_url).unwrap().len());
+        assert!(inspect_pdf(&out_url).expect("inspect out_url.pdf").page_count >= 1);
+
+        let _ = std::fs::remove_dir_all(&base);
     }
 }
