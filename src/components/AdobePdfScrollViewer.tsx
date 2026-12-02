@@ -7,10 +7,12 @@ import {
   Loader2,
   Lock,
   Scissors,
-  ZoomIn,
-  ZoomOut,
 } from "lucide-react";
 import { api, extractErrorMessage } from "@/services/tauriApi";
+import {
+  PdfCanvasLoupeLens,
+  PdfZoomLoupeControls,
+} from "@/components/PdfZoomLoupe";
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfjsWorker;
 
@@ -37,6 +39,7 @@ interface LazyPdfPageProps {
   pdfDoc: pdfjsLib.PDFDocumentProxy;
   pageNumber: number;
   scale: number;
+  loupeEnabled: boolean;
   containerEl: HTMLDivElement | null;
   onVisible: (pageNumber: number) => void;
   registerRef: (pageNumber: number, el: HTMLDivElement | null) => void;
@@ -46,15 +49,27 @@ const LazyPdfPage: React.FC<LazyPdfPageProps> = ({
   pdfDoc,
   pageNumber,
   scale,
+  loupeEnabled,
   containerEl,
   onVisible,
   registerRef,
 }) => {
   const hostRef = useRef<HTMLDivElement | null>(null);
+  const pageBoxRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [shouldRender, setShouldRender] = useState(pageNumber <= 3);
   const [renderedKey, setRenderedKey] = useState("");
   const [dims, setDims] = useState<{ w: number; h: number }>({ w: 595, h: 842 });
+  const [loupePos, setLoupePos] = useState<{
+    x: number;
+    y: number;
+    w: number;
+    h: number;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!loupeEnabled) setLoupePos(null);
+  }, [loupeEnabled]);
 
   useEffect(() => {
     registerRef(pageNumber, hostRef.current);
@@ -90,26 +105,29 @@ const LazyPdfPage: React.FC<LazyPdfPageProps> = ({
   useEffect(() => {
     if (!shouldRender) return;
     let cancelled = false;
-    const renderKey = `${pageNumber}_${scale.toFixed(2)}`;
+    // Higher internal backing DPI when loupe is enabled so 2.4x magnification stays razor sharp
+    const hiResMult = loupeEnabled ? Math.min(2.2, Math.max(1.6, 2.2 / Math.max(0.9, scale))) : 1.35;
+    const renderKey = `${pageNumber}_${scale.toFixed(2)}_${hiResMult.toFixed(2)}`;
     if (renderedKey === renderKey) return;
 
     async function draw() {
       try {
         const page = await pdfDoc.getPage(pageNumber);
         if (cancelled) return;
-        const vp = page.getViewport({ scale });
-        setDims({ w: Math.round(vp.width), h: Math.round(vp.height) });
+        const displayVp = page.getViewport({ scale });
+        const renderVp = page.getViewport({ scale: scale * hiResMult });
+        setDims({ w: Math.round(displayVp.width), h: Math.round(displayVp.height) });
         const canvas = canvasRef.current;
         if (!canvas) return;
-        canvas.width = Math.max(1, Math.round(vp.width));
-        canvas.height = Math.max(1, Math.round(vp.height));
+        canvas.width = Math.max(1, Math.round(renderVp.width));
+        canvas.height = Math.max(1, Math.round(renderVp.height));
         const ctx = canvas.getContext("2d");
         if (!ctx) return;
         ctx.fillStyle = "#ffffff";
         ctx.fillRect(0, 0, canvas.width, canvas.height);
         await page.render({
           canvasContext: ctx,
-          viewport: vp,
+          viewport: renderVp,
           annotationMode: pdfjsLib.AnnotationMode.ENABLE,
         }).promise;
         if (!cancelled) setRenderedKey(renderKey);
@@ -121,24 +139,48 @@ const LazyPdfPage: React.FC<LazyPdfPageProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [pdfDoc, pageNumber, scale, shouldRender, renderedKey]);
+  }, [pdfDoc, pageNumber, scale, loupeEnabled, shouldRender, renderedKey]);
+
+  const handleMouseMove = (ev: React.MouseEvent<HTMLDivElement>) => {
+    if (!loupeEnabled || !pageBoxRef.current) return;
+    const r = pageBoxRef.current.getBoundingClientRect();
+    setLoupePos({
+      x: ev.clientX - r.left,
+      y: ev.clientY - r.top,
+      w: r.width,
+      h: r.height,
+    });
+  };
 
   return (
     <div
       ref={hostRef}
-      className="flex flex-col items-center gap-1.5 scroll-mt-3"
+      className="flex flex-col items-center gap-1.5 scroll-mt-3 w-fit mx-auto"
     >
       <div
-        className="relative bg-white rounded-md shadow-md border border-black/10 overflow-hidden flex items-center justify-center"
+        ref={pageBoxRef}
+        onMouseMove={handleMouseMove}
+        onMouseLeave={() => setLoupePos(null)}
+        className={`relative bg-white rounded-md shadow-md border border-black/10 flex items-center justify-center shrink-0 ${
+          loupeEnabled ? "cursor-zoom-in" : ""
+        }`}
         style={{
-          width: `${Math.min(dims.w, 860)}px`,
-          maxWidth: "100%",
+          width: `${dims.w}px`,
           minHeight: renderedKey ? undefined : "340px",
         }}
       >
-        <canvas ref={canvasRef} className="w-full h-auto block" />
+        <canvas ref={canvasRef} className="w-full h-auto block rounded-md" />
+        {loupeEnabled && loupePos && renderedKey && (
+          <PdfCanvasLoupeLens
+            sourceCanvas={canvasRef.current}
+            x={loupePos.x}
+            y={loupePos.y}
+            displayW={loupePos.w}
+            displayH={loupePos.h}
+          />
+        )}
         {!renderedKey && (
-          <div className="absolute inset-0 flex items-center justify-center bg-zinc-100/90 text-zinc-500 text-xs gap-2">
+          <div className="absolute inset-0 flex items-center justify-center bg-zinc-100/90 text-zinc-500 text-xs gap-2 rounded-md">
             <Loader2 className="w-4 h-4 animate-spin text-blue-500" />
             Página {pageNumber}
           </div>
@@ -173,6 +215,7 @@ export const AdobePdfScrollViewer: React.FC<AdobePdfScrollViewerProps> = ({
   const [currentPage, setCurrentPage] = useState(1);
   const [pageInput, setPageInput] = useState("1");
   const [zoom, setZoom] = useState(1.0);
+  const [loupeEnabled, setLoupeEnabled] = useState(false);
 
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const pageRefs = useRef<Map<number, HTMLDivElement>>(new Map());
@@ -341,36 +384,19 @@ export const AdobePdfScrollViewer: React.FC<AdobePdfScrollViewerProps> = ({
           </button>
         </div>
 
-        {/* Zoom Controls */}
-        <div className="flex items-center gap-1 text-xs">
-          <button
-            type="button"
-            disabled={zoom <= 0.6}
-            onClick={() => setZoom((z) => Math.max(0.6, +(z - 0.15).toFixed(2)))}
-            title="Diminuir zoom"
-            className="btn-secondary p-1.5 rounded-lg disabled:opacity-35 cursor-pointer"
-          >
-            <ZoomOut className="w-3.5 h-3.5" />
-          </button>
-          <span className="w-11 text-center text-[11px] font-medium text-sub tabular-nums">
-            {Math.round(zoom * 100)}%
-          </span>
-          <button
-            type="button"
-            disabled={zoom >= 1.75}
-            onClick={() => setZoom((z) => Math.min(1.75, +(z + 0.15).toFixed(2)))}
-            title="Aumentar zoom"
-            className="btn-secondary p-1.5 rounded-lg disabled:opacity-35 cursor-pointer"
-          >
-            <ZoomIn className="w-3.5 h-3.5" />
-          </button>
-        </div>
+        {/* Icon-only Magnifying Loupe + Zoom Controls (75% - 250%) */}
+        <PdfZoomLoupeControls
+          zoom={zoom}
+          onChangeZoom={setZoom}
+          loupeEnabled={loupeEnabled}
+          onToggleLoupe={() => setLoupeEnabled((v) => !v)}
+        />
       </div>
 
-      {/* Scrollable Document Viewport */}
+      {/* Scrollable Document Viewport (supports both horizontal & vertical scroll at up to 250% zoom) */}
       <div
         ref={scrollContainerRef}
-        className={`${maxHeightClass} overflow-y-auto px-5 py-6 bg-zinc-200/65 dark:bg-[#0b0b10] space-y-5`}
+        className={`${maxHeightClass} overflow-auto px-5 py-6 bg-zinc-200/65 dark:bg-[#0b0b10] space-y-5`}
       >
         {loading && (
           <div className="py-16 flex flex-col items-center justify-center gap-2.5 text-xs text-sub">
@@ -431,6 +457,7 @@ export const AdobePdfScrollViewer: React.FC<AdobePdfScrollViewerProps> = ({
                   pdfDoc={pdfDoc}
                   pageNumber={pnum}
                   scale={0.9 * zoom}
+                  loupeEnabled={loupeEnabled}
                   containerEl={scrollContainerRef.current}
                   onVisible={handleVisible}
                   registerRef={registerRef}
